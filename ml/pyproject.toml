@@ -5,6 +5,7 @@ description = "Offline models for ExportMate: the trade defence risk model"
 requires-python = ">=3.12"
 dependencies = [
     "catboost>=1.2",
+    "google-genai>=1.0",
     "lightgbm>=4.5",
     "numpy>=2.0",
     "openpyxl>=3.1",
