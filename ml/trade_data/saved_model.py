@@ -18,13 +18,12 @@ import pandas as pd
 import xgboost as xgb
 from catboost import CatBoostClassifier, Pool
 
-from trade_risk.common import MODELS_DIR
-from trade_risk.train import log_odds_average
+from trade_data.models import log_odds_average
 
 QUANTILES_FILE = "score_quantiles.json"  # 1,001 quantiles of the latest year's scores, for the percentile
 
 
-def latest_version_dir(models_dir: Path = MODELS_DIR) -> Path:
+def latest_version_dir(models_dir: Path) -> Path:
     """The newest model folder that holds a saved model."""
     folders = sorted(p for p in models_dir.iterdir() if (p / "report.json").exists() and (p / "features.json").exists())         if models_dir.exists() else []
     if not folders:

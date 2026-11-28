@@ -182,7 +182,7 @@ About the market the year before (BACI):
 - the biggest other supplier's share, and how many other suppliers have over 1% (other suppliers
   that could take the origin's place)
 
-About the trade flow: the trade risk model's features (`ml/trade_risk/features.py`), such as:
+About the trade flow: the trade risk model's features (`ml/trade_data/features.py`), such as:
 - size: imports of the product from this origin into this market
 - the origin's share of the market (high = the market depends on it)
 - the share of the origin's world exports that go to this market (high = it depends on the market)

@@ -1,4 +1,4 @@
-"""Paths and constants shared by the trade defence risk scripts."""
+"""Paths and constants both trade defence models use (the trade risk model and the harshness model)."""
 
 import os
 from pathlib import Path
@@ -8,7 +8,10 @@ ML_DIR = Path(__file__).resolve().parents[1]
 DATA_DIR = Path(os.environ.get("ML_DATA_DIR", ML_DIR / "data"))
 RAW_DIR = DATA_DIR / "raw"
 INTERIM_DIR = DATA_DIR / "interim" / "trade_risk"
-MODELS_DIR = Path(os.environ.get("ML_MODELS_DIR", ML_DIR / "models")) / "trade_risk"
+MODELS_ROOT = Path(os.environ.get("ML_MODELS_DIR", ML_DIR / "models"))
+# Each model's versions, one folder per run (git-ignored).
+TRADE_RISK_MODELS_DIR = MODELS_ROOT / "trade_risk"
+HARSHNESS_MODELS_DIR = MODELS_ROOT / "harshness"
 
 BACI_ZIP = RAW_DIR / "baci" / "BACI_HS12_V202601.zip"
 TTBD_DIR = RAW_DIR / "ttbd"

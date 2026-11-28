@@ -1,7 +1,7 @@
 """Trade defence cases, every product mapped to an HS 2012 six-digit code (the edition BACI uses).
 
-    uv run python -m trade_risk.cases              # writes data/interim/trade_risk/cases.parquet
-    uv run python -m trade_risk.cases --download   # first fetches new Federal Register notices
+    uv run python -m trade_data.cases              # writes data/interim/trade_risk/cases.parquet
+    uv run python -m trade_data.cases --download   # first fetches new Federal Register notices
 
 Sources:
 - World Bank Temporary Trade Barriers Database (TTBD): anti-dumping (AD) and countervailing (CVD)
@@ -25,7 +25,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 
-from trade_risk.common import (
+from trade_data.common import (
     BACI_ZIP,
     CASE_CODE_FIXES,
     CASES_FILE,

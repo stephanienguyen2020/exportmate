@@ -36,9 +36,11 @@ from harshness.train import (
     past_duty_rates,
     past_fall_rates,
 )
-from trade_risk.common import LAST_TRADE_YEAR, TRADE_FLOWS_FILE
-from trade_risk.order_features import Countries, Job, Pair, app_market, connect, json_value, reasons_for
-from trade_risk.scoring import SavedModel, latest_version_dir
+from trade_data.common import LAST_TRADE_YEAR, TRADE_FLOWS_FILE
+from trade_data.countries import Countries, app_market
+from trade_data.figures import Pair, PairFigures, connect, json_value
+from trade_data.reasons import reasons_for
+from trade_data.saved_model import SavedModel, latest_version_dir
 
 # The scan's words for the kinds the model scores, and the case table's.
 MODEL_KINDS = {"anti_dumping": "AD", "anti_subsidy": "CVD", "safeguard": "SG"}
@@ -137,8 +139,8 @@ def named_origins_now(cases: pd.DataFrame, market: str, model_hs6: str, today: d
 
 
 class HarshnessScorer:
-    def __init__(self, job: Job):
-        self.job = job
+    def __init__(self, pairs: PairFigures):
+        self.pairs = pairs
         self.model = SavedModel(latest_version_dir(HARSHNESS_MODELS_DIR))
         self.cases = pd.read_parquet(HARSHNESS_CASES_FILE)
         self.history = pd.read_parquet(HARSHNESS_FILE)
@@ -154,10 +156,10 @@ class HarshnessScorer:
         kind = MODEL_KINDS.get(measure.kind)
         if kind is None:
             return []
-        rows, skipped = measure_rows(measure, self.job.countries, self.supply)
+        rows, skipped = measure_rows(measure, self.pairs.countries, self.supply)
         if skipped:
             print(f"{measure.article_id}: left out {'; '.join(skipped)}")
-        today = self.job.today
+        today = self.pairs.today
         # As in training: the origins the case names in its market, and the products it names per origin.
         origins = {m: len({r.exporter for r in rows if r.market == m}) for m in {r.market for r in rows}}
         products = {(r.market, r.exporter): 0 for r in rows}
@@ -171,11 +173,11 @@ class HarshnessScorer:
         return results
 
     def score_row(self, db, measure: Measure, kind: str, r: Row, today: date, origins: int, products: int) -> dict:
-        model_hs6 = self.job.products.model_code(r.pair.hs6)
+        model_hs6 = self.pairs.products.model_code(r.pair.hs6)
         if not model_hs6:
             return self.no_data(f"HS {r.pair.hs6} isn't a known product code.")
-        figures = self.job.pair_figures(db, r.pair, r.market, model_hs6)
-        frame, note = self.job.flow_row(db, r.pair, r.exporter, model_hs6, figures)
+        figures = self.pairs.pair_figures(db, r.pair, r.market, model_hs6)
+        frame, note = self.pairs.flow_row(db, r.pair, r.exporter, model_hs6, figures)
         if frame is None:
             return {**self.no_data(note, model_hs6), "data_from": figures.data_from or None,
                     "data_to": figures.data_to or None, "data_source": figures.data_source or None}
@@ -194,7 +196,7 @@ class HarshnessScorer:
         row["is_safeguard"] = float(safeguard)
         row["origins_in_investigation"] = float(origins)
         row["products_in_investigation"] = float(products)
-        names = {"ALL"} if safeguard else {r.exporter} | {self.job.countries.iso3_of.get(o, o) for o in measure.origins} \
+        names = {"ALL"} if safeguard else {r.exporter} | {self.pairs.countries.iso3_of.get(o, o) for o in measure.origins} \
             | named_origins_now(self.cases, r.market, model_hs6, today)
         before = figures.trade[figures.trade["year"] == figures.year]
         before_flows = dict(zip(before["exporter"], before["value_usd"]))
@@ -209,7 +211,7 @@ class HarshnessScorer:
         contributions = self.model.contributions(scored)[0]
         return {
             "level": str(self.model.level(np.array([score]))[0]), "score": score,
-            "reasons": reasons_for(row, contributions, self.model.features, self.job.countries.names, HARSHNESS_REASON_TEXT),
+            "reasons": reasons_for(row, contributions, self.model.features, self.pairs.countries.names, HARSHNESS_REASON_TEXT),
             "model_version": self.model.version, "model_hs6": model_hs6,
             "data_from": figures.data_from, "data_to": figures.data_to, "data_source": figures.data_source,
         }
@@ -257,7 +259,7 @@ def main() -> None:
     parser.add_argument("--no-comtrade", action="store_true", help="use BACI only (no Comtrade calls)")
     args = parser.parse_args()
     with connect() as db:
-        scorer = HarshnessScorer(Job(date.today(), use_comtrade=not args.no_comtrade))
+        scorer = HarshnessScorer(PairFigures(date.today(), use_comtrade=not args.no_comtrade))
         print(f"harshness model {scorer.model.version}")
         measures = measures_of_articles(db, args.measure_article) if args.measure_article else unscored_measures(db)
         for measure in measures:

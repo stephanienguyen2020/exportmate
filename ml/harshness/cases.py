@@ -35,7 +35,7 @@ import urllib.request
 import numpy as np
 import pandas as pd
 
-from trade_risk.cases import (
+from trade_data.cases import (
     COUNTRY_ALIASES,
     HsConcordance,
     expand_exporters,
@@ -46,7 +46,7 @@ from trade_risk.cases import (
     read_country_names,
     read_hs2012_codes,
 )
-from trade_risk.common import CASES_FILE, INTERIM_DIR, RAW_DIR, TTBD_DIR
+from trade_data.common import CASES_FILE, INTERIM_DIR, RAW_DIR, TTBD_DIR
 
 HARSHNESS_CASES_FILE = INTERIM_DIR / "harshness_cases.parquet"
 WTO_DIR = RAW_DIR / "wto_trade_remedies"
