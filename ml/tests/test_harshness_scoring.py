@@ -2,8 +2,8 @@ import math
 
 import pandas as pd
 
-from trade_risk.harshness import market_shape
-from trade_risk.harshness_scoring import MAX_ROWS, Measure, measure_rows
+from harshness.scoring import MAX_ROWS, Measure, measure_of, measure_rows
+from harshness.train import market_shape
 from trade_risk.order_features import Countries, Pair
 
 COUNTRIES = Countries(
@@ -26,9 +26,9 @@ def measure(**fields) -> Measure:
     return Measure(**{**base, **fields})
 
 
-def test_a_measure_is_read_from_the_scans_json():
-    text = '{"articleId": "abc", "kind": "safeguard", "markets": ["in"], "productHs": ["7209.17"]}'
-    assert Measure.from_json(text) == Measure("abc", "safeguard", "unknown", ("IN",), (), ("720917",))
+def test_a_measure_is_read_from_its_row():
+    row = ("abc", "safeguard", "opening", ["IN"], [], ["720917"])
+    assert measure_of(row) == Measure("abc", "safeguard", "opening", ("IN",), (), ("720917",))
 
 
 def test_a_heading_becomes_the_codes_the_market_imports_most_from_the_origins():

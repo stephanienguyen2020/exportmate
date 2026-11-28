@@ -1,11 +1,11 @@
 """Harshness model (severity model v2): how badly will a new anti-dumping, anti-subsidy or safeguard case
 hurt trade on its market, origin and product? Design: ml/docs/HARSHNESS_MODEL.md; results: ml/docs/HARSHNESS_RESULTS.md.
 
-    uv run python -m trade_risk.harshness_cases build   # first: the case table with outcomes
-    uv run python -m trade_risk.harshness build         # rows, labels and features -> data/interim/trade_risk/harshness.parquet
-    uv run python -m trade_risk.harshness tune          # model settings, picked on 2015-2017 (before every test year)
-    uv run python -m trade_risk.harshness compare       # walk-forward test of every label, against simple baselines
-    uv run python -m trade_risk.harshness final         # the app's model: levels from the walk-forward scores, trained on all
+    uv run python -m harshness.cases build   # first: the case table with outcomes
+    uv run python -m harshness.train build         # rows, labels and features -> data/interim/trade_risk/harshness.parquet
+    uv run python -m harshness.train tune          # model settings, picked on 2015-2017 (before every test year)
+    uv run python -m harshness.train compare       # walk-forward test of every label, against simple baselines
+    uv run python -m harshness.train final         # the app's model: levels from the walk-forward scores, trained on all
 
 One row per (case, market, origin, HS 6) opened 2013-2025, dated the day the case was opened (a
 safeguard: one row per the market's biggest suppliers). Features: the trade risk model's features for
@@ -31,9 +31,9 @@ import pandas as pd
 import pyarrow.dataset as ds
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from harshness.cases import HARSHNESS_CASES_FILE
 from trade_risk.common import FEATURES_FILE, INTERIM_DIR, LAST_TRADE_YEAR, MODELS_DIR, TRADE_FLOWS_FILE
 from trade_risk.features import FEATURES
-from trade_risk.harshness_cases import HARSHNESS_CASES_FILE
 from trade_risk.train import BOOSTED_TREES, Ensemble, Model, metrics
 
 HARSHNESS_FILE = INTERIM_DIR / "harshness.parquet"

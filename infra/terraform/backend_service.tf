@@ -362,7 +362,8 @@ resource "google_cloud_scheduler_job" "nightly_link_weights" {
 
 # The daily news scan (app/run_news_scan.py, services/news_scan.py): same image and env as the
 # service. Cloud Scheduler starts it every morning, and "Scan now" (POST /news-scans) starts it
-# as the backend's service account; backend/deploy.sh sets its image.
+# as the backend's service account; backend/deploy.sh sets its image. It writes the trade
+# measures articles report to Postgres (`trade_measures`) for the harshness model.
 resource "google_cloud_run_v2_job" "news_scan" {
   name                = "exportmate-backend-news-scan"
   location            = var.region
@@ -375,6 +376,13 @@ resource "google_cloud_run_v2_job" "news_scan" {
       service_account = google_service_account.backend.email
       max_retries     = 0
       timeout         = "1800s"
+
+      volumes {
+        name = "cloudsql"
+        cloud_sql_instance {
+          instances = [google_sql_database_instance.main.connection_name]
+        }
+      }
 
       containers {
         image   = local.placeholder_image
@@ -394,6 +402,21 @@ resource "google_cloud_run_v2_job" "news_scan" {
             value = env.value
           }
         }
+
+        env {
+          name = "DATABASE_URL"
+          value_source {
+            secret_key_ref {
+              secret  = google_secret_manager_secret.database_url.secret_id
+              version = "latest"
+            }
+          }
+        }
+
+        volume_mounts {
+          name       = "cloudsql"
+          mount_path = "/cloudsql"
+        }
       }
     }
   }
@@ -410,6 +433,9 @@ resource "google_cloud_run_v2_job" "news_scan" {
     google_project_iam_member.backend_firestore,
     google_project_iam_member.backend_modelarmor,
     google_storage_bucket_iam_member.kb_backend_writer,
+    google_secret_manager_secret_version.database_url,
+    google_secret_manager_secret_iam_member.backend_reads_database_url,
+    google_project_iam_member.backend_cloudsql_client,
   ]
 }
 

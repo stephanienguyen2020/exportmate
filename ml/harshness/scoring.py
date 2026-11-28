@@ -1,23 +1,23 @@
-"""Harshness scores for the trade measures news articles report: the news scan writes each measure down
-(the alert's `measure`) and starts the Order features job with it (`--measure`); this scores it.
+"""Harshness scores for the trade measures news articles report. The news scan saves each article's measure
+in Postgres (`trade_measures`) and starts the Order features job with `--unscored-measures`; this scores the
+measures with no score yet, as `--unscored-pairs` does the orders' pairs (`trade_risk/order_features.py`).
 
 1. The measure becomes rows, one per market x origin x HS 6 (MAX_ROWS at most): a 4-digit HS code becomes
    the 6-digit codes under it that the market imports most from the named origins (BACI's latest year),
    and a measure on every country (a safeguard) is scored for the market's SAFEGUARD_TOP_ORIGINS biggest
    suppliers of the product, as in training.
 2. Each row gets the harshness model's features with the code that built its training rows
-   (`harshness.py`): the trade risk features of the pair (the Order features job's figures: Comtrade's
+   (`harshness/train.py`): the trade risk features of the pair (the Order features job's figures: Comtrade's
    latest 12 months, else BACI's latest year), the case's history up to today, the market's shape and
    how often imports fell after the market's earlier cases.
 3. The saved harshness model (`harshness final`, models/harshness/<run>/) scores each row, and the row is
-   added to `measure_scores` (Postgres) with its level and reasons.
+   added to `harshness_scores` (Postgres) with its level and reasons.
 
 Only anti-dumping, anti-subsidy and safeguard measures are the model's; other kinds are left for Gemini.
 Scores and reasons only, never the figures (Comtrade's terms). Design: ml/docs/HARSHNESS_MODEL.md.
 """
 
 import argparse
-import json
 from dataclasses import dataclass
 from datetime import date
 
@@ -26,8 +26,8 @@ import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
-from trade_risk.common import LAST_TRADE_YEAR, TRADE_FLOWS_FILE
-from trade_risk.harshness import (
+from harshness.cases import HARSHNESS_CASES_FILE
+from harshness.train import (
     HARSHNESS_FILE,
     HARSHNESS_MODELS_DIR,
     MARKET_SHAPE_FEATURES,
@@ -36,7 +36,7 @@ from trade_risk.harshness import (
     past_duty_rates,
     past_fall_rates,
 )
-from trade_risk.harshness_cases import HARSHNESS_CASES_FILE
+from trade_risk.common import LAST_TRADE_YEAR, TRADE_FLOWS_FILE
 from trade_risk.order_features import Countries, Job, Pair, app_market, connect, json_value, reasons_for
 from trade_risk.scoring import SavedModel, latest_version_dir
 
@@ -71,7 +71,7 @@ HARSHNESS_REASON_TEXT = {
 
 @dataclass(frozen=True)
 class Measure:
-    """What the scan wrote down (backend news_scan_rules.clean_measure), with the article it came from."""
+    """A row of `trade_measures`: what the scan wrote down (backend news_scan_rules.clean_measure)."""
 
     article_id: str
     kind: str
@@ -79,16 +79,6 @@ class Measure:
     markets: tuple[str, ...]  # alpha-2, or EU
     origins: tuple[str, ...]  # alpha-2; none: every country
     product_hs: tuple[str, ...]  # 4 or 6 digits
-
-    @classmethod
-    def from_json(cls, text: str) -> "Measure":
-        data = json.loads(text)
-        return cls(
-            article_id=str(data["articleId"]), kind=str(data["kind"]), stage=str(data.get("stage") or "unknown"),
-            markets=tuple(m.upper() for m in data.get("markets") or []),
-            origins=tuple(o.upper() for o in data.get("origins") or []),
-            product_hs=tuple("".join(c for c in h if c.isdigit()) for h in data.get("productHs") or []),
-        )
 
 
 @dataclass(frozen=True)
@@ -159,10 +149,6 @@ class HarshnessScorer:
             self.supplies[market] = market_supplies(market)
         return self.supplies[market]
 
-    def already_scored(self, db: psycopg.Connection, measure: Measure) -> bool:
-        return db.execute("SELECT EXISTS (SELECT 1 FROM measure_scores WHERE article_id = %s AND model_version = %s)",
-                          (measure.article_id, self.model.version)).fetchone()[0]
-
     def score_measure(self, db: psycopg.Connection, measure: Measure) -> list[dict]:
         """Scores and saves every row of the measure; returns what was saved."""
         kind = MODEL_KINDS.get(measure.kind)
@@ -232,32 +218,52 @@ class HarshnessScorer:
         return {"level": "no_data", "note": note, "model_version": self.model.version, "model_hs6": model_hs6}
 
 
+MEASURE_COLUMNS = "article_id, kind, stage, markets, origins, product_hs"
+
+
+def unscored_measures(db: psycopg.Connection) -> list[Measure]:
+    """The model's kinds in `trade_measures` with no score yet, oldest first."""
+    rows = db.execute(
+        f"SELECT {MEASURE_COLUMNS} FROM trade_measures m WHERE m.kind = ANY(%s) AND NOT EXISTS ("
+        "SELECT 1 FROM harshness_scores s WHERE s.article_id = m.article_id) ORDER BY m.created_at",
+        (list(MODEL_KINDS),)).fetchall()
+    return [measure_of(row) for row in rows]
+
+
+def measures_of_articles(db: psycopg.Connection, article_ids: list[str]) -> list[Measure]:
+    rows = db.execute(f"SELECT {MEASURE_COLUMNS} FROM trade_measures WHERE article_id = ANY(%s)", (article_ids,)).fetchall()
+    return [measure_of(row) for row in rows]
+
+
+def measure_of(row: tuple) -> Measure:
+    article_id, kind, stage, markets, origins, product_hs = row
+    return Measure(article_id, kind, stage, tuple(markets), tuple(origins), tuple(product_hs))
+
+
 def save_measure_score(db: psycopg.Connection, measure: Measure, pair: Pair, result: dict) -> None:
     db.execute(
-        "INSERT INTO measure_scores (id, article_id, kind, stage, market, exporter, hs6, model_hs6, level, score, reasons, "
-        "note, scored_by, model_version, data_from, data_to, data_source) VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s, "
+        "INSERT INTO harshness_scores (id, article_id, market, exporter, hs6, model_hs6, level, score, reasons, "
+        "note, scored_by, model_version, data_from, data_to, data_source) VALUES (gen_random_uuid(), %s, %s, %s, %s, "
         "%s, %s, %s, %s, %s, 'model', %s, %s, %s, %s)",
-        (measure.article_id, measure.kind, measure.stage, pair.market, pair.exporter, pair.hs6, result.get("model_hs6"),
+        (measure.article_id, pair.market, pair.exporter, pair.hs6, result.get("model_hs6"),
          result["level"], json_value(result.get("score")), Jsonb(result.get("reasons", [])), result.get("note"),
          result["model_version"], result.get("data_from"), result.get("data_to"), result.get("data_source")))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Score the trade measures the news scan wrote down.")
-    parser.add_argument("--measure", action="append", default=[], help='the measure as JSON, with its "articleId"')
+    parser = argparse.ArgumentParser(description="Score the trade measures the news scan saved (trade_measures).")
+    parser.add_argument("--unscored-measures", action="store_true", help="score the measures with no score yet")
+    parser.add_argument("--measure-article", action="append", default=[], help="score this article's measure (again)")
     parser.add_argument("--no-comtrade", action="store_true", help="use BACI only (no Comtrade calls)")
     args = parser.parse_args()
     with connect() as db:
         scorer = HarshnessScorer(Job(date.today(), use_comtrade=not args.no_comtrade))
         print(f"harshness model {scorer.model.version}")
-        for text in args.measure:
+        measures = measures_of_articles(db, args.measure_article) if args.measure_article else unscored_measures(db)
+        for measure in measures:
             try:
-                measure = Measure.from_json(text)
                 if measure.kind not in MODEL_KINDS:
                     print(f"{measure.article_id}: {measure.kind} isn't the model's kind")
-                    continue
-                if scorer.already_scored(db, measure):
-                    print(f"{measure.article_id}: already scored by {scorer.model.version}")
                     continue
                 results = scorer.score_measure(db, measure)
                 db.commit()

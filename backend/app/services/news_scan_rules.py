@@ -349,7 +349,7 @@ def clean_mentions(raw: object) -> dict:
     }
 
 
-# The kinds the harshness model scores (ml/trade_risk/harshness_scoring.py); Gemini rates the rest.
+# The kinds the harshness model scores (ml/harshness/scoring.py); Gemini rates the rest.
 HARSHNESS_MODEL_KINDS = {"anti_dumping", "anti_subsidy", "safeguard"}
 
 

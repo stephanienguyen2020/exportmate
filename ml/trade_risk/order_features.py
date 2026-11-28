@@ -1,7 +1,7 @@
 """Order features job: fresh figures, features and risk scores for the pairs companies' orders need.
 
     uv run python -m trade_risk.order_features                    # monthly: orders' pairs and pairs scored before
-    uv run python -m trade_risk.order_features --new              # backfill: orders' pairs with no score yet
+    uv run python -m trade_risk.order_features --unscored-pairs   # backfill: orders' pairs with no score yet
     uv run python -m trade_risk.order_features --pair US:VN:441231 # one pair: destination country,
                                                                   # exporting country, HS code
     uv run python -m trade_risk.order_features --rescore          # a new model: score saved features again
@@ -530,7 +530,7 @@ def known_pairs(db: psycopg.Connection) -> list[Pair]:
     return [Pair(*row) for row in rows]
 
 
-def new_pairs(db: psycopg.Connection) -> list[Pair]:
+def unscored_pairs(db: psycopg.Connection) -> list[Pair]:
     """Orders' pairs with no score yet (the backend saves them with each order)."""
     rows = db.execute(
         "SELECT DISTINCT p.market, p.exporter, p.hs6 FROM order_trade_pairs p WHERE NOT EXISTS ("
@@ -542,7 +542,7 @@ def new_pairs(db: psycopg.Connection) -> list[Pair]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pair", action="append", default=[], help="DESTINATION:EXPORTER:HS, e.g. US:VN:441231")
-    parser.add_argument("--new", action="store_true", help="score orders' pairs that have no score yet")
+    parser.add_argument("--unscored-pairs", action="store_true", help="score orders' pairs that have no score yet")
     parser.add_argument("--rescore", action="store_true", help="score every saved pair's features again")
     parser.add_argument("--cases", action="store_true", help="copy the case list to trade_cases only")
     parser.add_argument("--no-comtrade", action="store_true", help="use BACI only (no Comtrade calls)")
@@ -555,13 +555,13 @@ def main() -> None:
         job = Job(date.today(), use_comtrade=not (args.no_comtrade or args.rescore))
         print(f"model {job.model.version}")
         empty_cases = db.execute("SELECT NOT EXISTS (SELECT 1 FROM trade_cases)").fetchone()[0]
-        if not (args.pair or args.new) or empty_cases:
+        if not (args.pair or args.unscored_pairs) or empty_cases:
             print(f"trade_cases: {save_cases(db, job.cases, job.countries):,} rows")
             db.commit()
         if args.pair:
             pairs = [parse_pair(p, job.countries) for p in args.pair]
         else:
-            pairs = new_pairs(db) if args.new else known_pairs(db)
+            pairs = unscored_pairs(db) if args.unscored_pairs else known_pairs(db)
         for pair in pairs:
             try:
                 result = job.rescore_pair(db, pair) if args.rescore else job.run_pair(db, pair)

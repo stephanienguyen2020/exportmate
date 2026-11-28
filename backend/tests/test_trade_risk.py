@@ -1,4 +1,3 @@
-import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -20,7 +19,8 @@ URL = "/api/v1/trade-risk"
 
 @pytest.fixture
 def backfills(monkeypatch) -> dict[str, list[list[str]]]:
-    """What the job was started with: orders' new pairs (`--new`), or named pairs (`--pair`)."""
+    """What the job was started with: orders' pairs with no score (`--unscored-pairs`), or named
+    pairs (`--pair`)."""
     started: dict[str, list[list[str]]] = {"new": [], "named": []}
 
     def record(kind):
@@ -266,12 +266,13 @@ def test_the_job_starts_once_per_pair_in_ten_minutes(monkeypatch):
     assert started == [
         ["--pair", "US:VN:441233"],
         ["--pair", "IN:VN:441192"],
-        ["--new"],
+        ["--unscored-pairs"],
     ]
 
 
-def test_the_news_scans_measures_start_the_job_at_once(monkeypatch):
-    """The scan's process ends with the scan, so the job is started before it returns."""
+def test_the_news_scan_starts_the_job_for_unscored_measures_at_once(monkeypatch):
+    """The scan's process ends with the scan, so the job is started before it returns; the job
+    reads the measures from trade_measures."""
     calls: list[tuple[str, list[str]]] = []
     monkeypatch.setattr(
         trade_risk_job, "_run_cloud_job", lambda job, args: calls.append((job, args))
@@ -279,10 +280,7 @@ def test_the_news_scans_measures_start_the_job_at_once(monkeypatch):
     settings = trade_risk_job.get_settings()
     monkeypatch.setattr(settings, "trade_risk_job_command", "")
     monkeypatch.setattr(settings, "trade_risk_job", "")
-    measure = {"kind": "anti_dumping", "markets": ["US"], "origins": ["VN"], "productHs": ["4412"]}
-    assert trade_risk_job.start_measures({"a1": measure}) is False
+    assert trade_risk_job.start_unscored_measures() is False
     monkeypatch.setattr(settings, "trade_risk_job", "projects/p/locations/l/jobs/j")
-    assert trade_risk_job.start_measures({"a1": measure}) is True
-    job, args = calls[0]
-    assert job == "projects/p/locations/l/jobs/j" and args[0] == "--measure"
-    assert json.loads(args[1]) == {"articleId": "a1", **measure}
+    assert trade_risk_job.start_unscored_measures() is True
+    assert calls == [("projects/p/locations/l/jobs/j", ["--unscored-measures"])]

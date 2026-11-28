@@ -22,9 +22,12 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY trade_risk ./trade_risk
+COPY harshness ./harshness
+COPY job.py ./job.py
 
 RUN useradd --create-home appuser
 USER appuser
 
-# The backend and the monthly schedule only pass arguments (--new, --pair US:VN:441231, none).
-ENTRYPOINT ["python", "-m", "trade_risk.job"]
+# The backend, the news scan and the monthly schedule only pass arguments (--unscored-pairs,
+# --unscored-measures, --pair US:VN:441231, none); job.py sends each run to its model.
+ENTRYPOINT ["python", "-m", "job"]

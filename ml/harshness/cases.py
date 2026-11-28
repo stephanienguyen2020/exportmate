@@ -1,8 +1,8 @@
 """Case table for the harshness model (severity model v2): every anti-dumping, anti-subsidy and safeguard
 case with its outcome, from four sources.
 
-    uv run python -m trade_risk.harshness_cases download   # WTO portal and EU TRON -> data/raw/wto_trade_remedies, data/raw/eu_tron
-    uv run python -m trade_risk.harshness_cases build      # -> data/interim/trade_risk/harshness_cases.parquet
+    uv run python -m harshness.cases download   # WTO portal and EU TRON -> data/raw/wto_trade_remedies, data/raw/eu_tron
+    uv run python -m harshness.cases build      # -> data/interim/trade_risk/harshness_cases.parquet
 
 Sources:
 - TTBD anti-dumping and anti-subsidy cases (cases.parquet, the trade risk model's table), to 2024.

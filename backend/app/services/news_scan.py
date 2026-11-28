@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from google.api_core.exceptions import NotFound
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import gemini
 from app.core.config import get_settings
@@ -30,9 +31,11 @@ from app.core.rag_index import (
     sync_goods_docs,
     sync_source_docs,
 )
-from app.core.trade_risk_job import start_measures
+from app.core.trade_risk_job import start_unscored_measures
 from app.core.untrusted_text import find_injection
 from app.database.news_store import NewsStore, get_news_store
+from app.database.queries import harshness as harshness_queries
+from app.database.session import open_session
 from app.services.news_alerts import alert_visible
 from app.services.news_scan_rules import (
     SCAN_POLICY_VERSION,
@@ -217,6 +220,23 @@ def scan_goods(
         "failed": failed,
         "error": first_error,
     }
+
+
+def _save_measures(scan_id: str, measures: dict[str, dict]) -> bool:
+    """Saves the new articles' measures to `trade_measures`; False when Postgres can't be reached
+    (the scan goes on: the alerts keep their measure, only the scoring waits)."""
+    if not measures:
+        return True
+    try:
+        with open_session() as db:
+            harshness_queries.add_trade_measures(db, measures)
+            db.commit()
+        return True
+    except SQLAlchemyError as error:
+        log.error(
+            "scan.measures_not_saved", extra={"scan_id": scan_id, "error": type(error).__name__}
+        )
+        return False
 
 
 def _read_feeds(sources: list[dict]) -> tuple[list[list[dict] | None], list[dict]]:
@@ -413,11 +433,14 @@ def _scan(store: NewsStore, scan_id: str, started: datetime, max_age_days: int) 
         index_error = str(error)
         log.error("scan.index_failed", extra={"scan_id": scan_id, "error": index_error})
 
-    # 7. Score the trade measures the new articles report, once per article for every company
-    # (the Order features job's harshness model; it skips an article it already scored).
+    # 7. Keep the trade measures the new articles report (Postgres `trade_measures`, one per
+    # article for every company), and start the Order features job, whose harshness model scores
+    # the ones with no score yet.
     fresh_ids = {a["id"] for a in fresh}
-    to_score = measures_to_score({k: v for k, v in measures.items() if k in fresh_ids})
-    measures_started = start_measures(to_score) if to_score else False
+    new_measures = {k: v for k, v in measures.items() if k in fresh_ids}
+    measures_saved = _save_measures(scan_id, new_measures)
+    to_score = measures_to_score(new_measures) if measures_saved else {}
+    measures_started = start_unscored_measures() if to_score else False
 
     now = _now_iso()
     for status in source_status:
@@ -453,7 +476,9 @@ def _scan(store: NewsStore, scan_id: str, started: datetime, max_age_days: int) 
         "companyImpacts": company_impacts,
         # Records sent to RAG Engine (new or changed); None when the import failed or is off.
         "indexed": indexed["imported"] if indexed else None,
-        # Trade measures sent to the harshness model (0 when none, or no job is set up).
+        # Trade measures the new articles report, and those the harshness model was started for
+        # (0 when none, or no job is set up).
+        "measuresSaved": len(new_measures) if measures_saved else 0,
         "measuresToScore": len(to_score) if measures_started else 0,
     }
     if goods["error"]:

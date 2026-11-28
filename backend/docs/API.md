@@ -525,7 +525,7 @@ Only `name` (1–300) is required. `place` ≤200, `supplies` ≤1000 (blank is 
 Both: `404` for another company's supplier or site.
 
 ## Trade defence risk
-How likely a market is to open an anti-dumping or anti-subsidy case against the exporting country on a product in the next 12 months. The scores are made by the Order features job (`ml/trade_risk/order_features.py`), which writes `import_figures`, `trade_flow_features`, `trade_risk_scores` and `trade_cases`; these routes only read them (`services/trade_risk.py`). Saving, editing or importing an order keeps its pair (market, exporter, HS 6) in `order_trade_pairs` and starts the job (`--new`) for pairs with no score yet, so the score is usually ready before anyone asks; the row is deleted with the order. The exporting country is the company's route-origin site's country, else any site's, else the profile's origin. EU members are one market (`EU`), and so are the Eurasian Economic Union (`EAEU`) and the Gulf states (`GCC`). Scores and reasons only: the trade figures are never returned (UN Comtrade's terms); `sources` holds the credit lines.
+How likely a market is to open an anti-dumping or anti-subsidy case against the exporting country on a product in the next 12 months. The scores are made by the Order features job (`ml/trade_risk/order_features.py`), which writes `import_figures`, `trade_flow_features`, `trade_risk_scores` and `trade_cases`; these routes only read them (`services/trade_risk.py`). Saving, editing or importing an order keeps its pair (market, exporter, HS 6) in `order_trade_pairs` and starts the job (`--unscored-pairs`) for pairs with no score yet, so the score is usually ready before anyone asks; the row is deleted with the order. The exporting country is the company's route-origin site's country, else any site's, else the profile's origin. EU members are one market (`EU`), and so are the Eurasian Economic Union (`EAEU`) and the Gulf states (`GCC`). Scores and reasons only: the trade figures are never returned (UN Comtrade's terms); `sources` holds the credit lines.
 
 ### `GET /trade-risk/orders/{id}` (viewer)
 The risk for the order's destination, the company's country and the order's HS code (first 6 digits). `404` for an unknown order.
@@ -827,11 +827,13 @@ harshness model: `kind` (`anti_dumping`, `anti_subsidy`, `safeguard`, `tariff`, 
 `markets` and `origins` (2-letter codes; no origins: every country), `product` (the article's
 words), `productHs` (4- or 6-digit codes, from Gemini's knowledge of the HS when the article
 doesn't state them; unlike `mentions.hsCodes`), and `dutyPercent` when the article states one.
-The article keeps the first measure any company's assessment gave (Firestore `articles`), and the
-scan starts the Order features job with the anti-dumping, anti-subsidy and safeguard ones
-(`core/trade_risk_job.start_measures`; the scan record's `measuresToScore`); the job's harshness model
-writes `measure_scores`, one row per market, exporter and HS 6, shared by every company. No route
-serves them yet.
+The article keeps the first measure any company's assessment gave (Firestore `articles`, and
+Postgres `trade_measures`, one row per article), and the scan starts the Order features job with
+`--unscored-measures` when there are anti-dumping, anti-subsidy or safeguard ones
+(`core/trade_risk_job.start_unscored_measures`; the scan record's `measuresSaved` and
+`measuresToScore`). The job's harshness model scores the measures with no score yet into
+`harshness_scores`, one row per market, exporter and HS 6, shared by every company. No route serves
+them yet.
 
 ### `GET /news-goods` (viewer, or signed out)
 Moved from the AI service's `/api/inventory`. `{kind, items, owner, updatedAt, watchedSince}`.
