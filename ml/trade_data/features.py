@@ -1,6 +1,6 @@
 """Feature table: one row per (market, exporter, HS 6 product, year) with imports of at least $1 million.
 
-    uv run python -m trade_risk.features   # needs cases.parquet, trade_flows.parquet, exporter_totals.parquet
+    uv run python -m trade_data.features   # needs cases.parquet, trade_flows.parquet, exporter_totals.parquet
 
 The label `case_opened_next_year` is 1 when the market opened an anti-dumping or anti-subsidy case
 against the exporter on the product in the following year. Every feature uses only what was known
@@ -11,7 +11,7 @@ Feature meanings: ml/docs/TRADE_DEFENCE_RISK_MODEL.md ("Build features").
 import numpy as np
 import pandas as pd
 
-from trade_risk.common import (
+from trade_data.common import (
     CASES_FILE,
     EXPORTER_TOTALS_FILE,
     FEATURES_FILE,

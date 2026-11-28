@@ -20,22 +20,18 @@ import xgboost as xgb
 from catboost import Pool
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from trade_risk.common import CASES_FILE, FEATURES_FILE, INTERIM_DIR
+from trade_data.common import CASES_FILE, FEATURES_FILE, INTERIM_DIR
+from trade_data.features import FEATURES, LABEL
+from trade_data.models import SEED, Ensemble, Model, metrics, share_found_in_top
+from trade_data.saved_model import save_quantiles
 from trade_risk.explain import reasons, similar_cases
-from trade_risk.features import FEATURES, LABEL
-from trade_risk.scoring import save_quantiles
 from trade_risk.train import (
     COMPARE_FILE,
     ENSEMBLES,
     PREDICTIONS_FILE,
     RUN_DIR,
-    SEED,
     TEST_YEARS,
     TUNED_FILE,
-    Ensemble,
-    Model,
-    metrics,
-    share_found_in_top,
     training_sample,
 )
 

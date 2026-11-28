@@ -81,7 +81,7 @@ Code: `ml/trade_risk/` (branch `trade-risk-model`); how to run it: `ml/README.md
 All cleaning is done by the scripts, never by hand: the raw files stay exactly as downloaded, and
 running the scripts again rebuilds every table the same way. Each fix below says where it lives.
 
-Cases (`trade_risk/cases.py`):
+Cases (`trade_data/cases.py`):
 
 | Problem in the raw data | What the script does | Why it matters |
 | --- | --- | --- |
@@ -98,7 +98,7 @@ Cases (`trade_risk/cases.py`):
 | Whether a duty is still in force: TTBD writes a revocation date, `IF` (in force at its last update) or `MI` (unknown) | Keeps the difference: in force, revoked on a date, or end unknown. A duty whose end is unknown counts as in force for 10 years after it was imposed (5 years, renewed once at the sunset review) | Treating every unknown end as "still in force" would keep duties of the 1990s alive forever |
 | TTBD misses some US cases of 2023 and stops around September 2024 | Adds US cases from the Federal Register initiation notices: the exporters from the title, the products from every tariff code in the text (as TTBD lists them, including "may also enter under"). A notice is skipped when TTBD has the same case (same kind and exporter, opened within 60 days, a shared product), so it never widens a TTBD case | 203 US cases added: 12 in 2023, 45 in 2024, 68 in 2025, 78 in 2026. Checked against TTBD on 2023–2024: the notices find 94–100% of TTBD's US product rows |
 
-Trade figures (`trade_risk/trade_flows.py`):
+Trade figures (`trade_data/trade_flows.py`):
 
 | Problem | What the script does | Why |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Trade figures (`trade_risk/trade_flows.py`):
 | BACI values are in thousands of US dollars; a few flows have no tonnes | Multiplies by 1,000; a flow keeps "no tonnes" when none was reported, and price features are left empty for it | Prices from missing tonnes would be wrong |
 | Markets that never appear in the case lists | Left out of training | The app needs a rule for them: "this market rarely opens such cases" or "no data" |
 
-Rows and labels (`trade_risk/features.py`):
+Rows and labels (`trade_data/features.py`):
 - Only flows of at least $1 million a year become rows (about 450,000 a year). 71% of cases have
   at least one product above that the year before; most of the rest are cases against "the EU"
   spread to members that don't export the product.

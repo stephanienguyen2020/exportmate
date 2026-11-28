@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy the trade risk data and the trained model to the ML bucket (infra/terraform/trade_risk.tf),
 # where the Order features job reads them. Run once after `terraform apply`, and again after
-# preparing new data (`trade_risk.cases`, `trade_risk.trade_flows`) or training a new model
+# preparing new data (`trade_data.cases`, `trade_data.trade_flows`) or training a new model
 # (`trade_risk.final_model`). Only changed files are copied.
 #
 # Usage (from anywhere):  PROJECT_ID=my-project ml/upload.sh

@@ -32,12 +32,11 @@ import pyarrow.dataset as ds
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 from harshness.cases import HARSHNESS_CASES_FILE
-from trade_risk.common import FEATURES_FILE, INTERIM_DIR, LAST_TRADE_YEAR, MODELS_DIR, TRADE_FLOWS_FILE
-from trade_risk.features import FEATURES
-from trade_risk.train import BOOSTED_TREES, Ensemble, Model, metrics
+from trade_data.common import FEATURES_FILE, HARSHNESS_MODELS_DIR, INTERIM_DIR, LAST_TRADE_YEAR, TRADE_FLOWS_FILE
+from trade_data.features import FEATURES
+from trade_data.models import BOOSTED_TREES, Ensemble, Model, metrics
 
 HARSHNESS_FILE = INTERIM_DIR / "harshness.parquet"
-HARSHNESS_MODELS_DIR = MODELS_DIR.parent / "harshness"
 RUN_DIR = HARSHNESS_MODELS_DIR / os.environ.get("HARSHNESS_RUN", date.today().isoformat())
 # Features need the year before the opening (BACI 2012-2024), so cases opened 2013-2025; the import labels
 # need 2 years after, so only to 2022.
@@ -295,9 +294,8 @@ def case_weights(frame: pd.DataFrame) -> np.ndarray:
 def ensemble(train: pd.DataFrame, label: str, features: list[str], weights: np.ndarray, params: dict | None = None) -> Ensemble:
     train = train.copy()
     train["weight"] = weights / weights.mean()
-    train["case_opened_next_year"] = train[label]  # the training code's label column
     params = params or PARAMS
-    return Ensemble([Model(kind, params[kind]) for kind in BOOSTED_TREES]).fit(train, features)
+    return Ensemble([Model(kind, params[kind]) for kind in BOOSTED_TREES]).fit(train, features, label)
 
 
 def per_case_metrics(score: np.ndarray, test: pd.DataFrame, label: str) -> dict:
@@ -353,8 +351,7 @@ def tune() -> None:
             for params in trials:
                 aucs = []
                 for train, valid in splits:
-                    frame = train.assign(weight=1.0, case_opened_next_year=train[label])
-                    score = Model(kind, params).fit(frame, features).score(valid)
+                    score = Model(kind, params).fit(train.assign(weight=1.0), features, label).score(valid)
                     aucs.append(roc_auc_score(valid[label], score, sample_weight=case_weights(valid)))
                 results.append((float(np.mean(aucs)), params))
             best = max(results, key=lambda r: r[0])
@@ -370,7 +367,7 @@ def tune() -> None:
 def feature_importance(rows: pd.DataFrame, label: str, features: list[str], params: dict) -> dict[str, float]:
     """LightGBM's gain per feature, as a share of the total, trained on every labelled row."""
     train = rows[rows[label].notna()]
-    model = Model("lightgbm", params["lightgbm"]).fit(train.assign(weight=1.0, case_opened_next_year=train[label]), features)
+    model = Model("lightgbm", params["lightgbm"]).fit(train.assign(weight=1.0), features, label)
     gain = model.estimator.booster_.feature_importance(importance_type="gain")
     shares = pd.Series(gain / gain.sum(), index=features).sort_values(ascending=False)
     return {name: round(float(v), 4) for name, v in shares.head(20).items()}

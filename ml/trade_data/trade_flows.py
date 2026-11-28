@@ -1,6 +1,6 @@
 """Annual imports by market, exporter and HS 2012 product, from CEPII BACI.
 
-    uv run python -m trade_risk.trade_flows   # needs cases.parquet (for the list of markets)
+    uv run python -m trade_data.trade_flows   # needs cases.parquet (for the list of markets)
 
 Writes two tables:
 - trade_flows.parquet: year, market, exporter, hs6, value_usd, tonnes, for the markets in the case
@@ -15,7 +15,7 @@ import zipfile
 import pandas as pd
 import pyarrow.csv as pcsv
 
-from trade_risk.common import (
+from trade_data.common import (
     BACI_CODE_FIXES,
     BACI_ZIP,
     CASES_FILE,

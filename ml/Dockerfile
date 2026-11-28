@@ -21,6 +21,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
+COPY trade_data ./trade_data
 COPY trade_risk ./trade_risk
 COPY harshness ./harshness
 COPY job.py ./job.py

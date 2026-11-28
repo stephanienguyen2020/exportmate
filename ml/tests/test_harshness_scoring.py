@@ -4,7 +4,8 @@ import pandas as pd
 
 from harshness.scoring import MAX_ROWS, Measure, measure_of, measure_rows
 from harshness.train import market_shape
-from trade_risk.order_features import Countries, Pair
+from trade_data.countries import Countries
+from trade_data.figures import Pair
 
 COUNTRIES = Countries(
     iso3_of={"US": "USA", "VN": "VNM", "CN": "CHN", "ID": "IDN", "MY": "MYS", "IN": "IND"},

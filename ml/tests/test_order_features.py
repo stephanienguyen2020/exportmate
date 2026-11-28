@@ -5,7 +5,8 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-from trade_risk.order_features import months_back, reasons_for, shift_month, windows
+from trade_data.figures import months_back, shift_month, windows
+from trade_data.reasons import reasons_for
 
 
 def test_months_back_crosses_years():
