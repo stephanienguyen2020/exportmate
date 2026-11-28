@@ -90,6 +90,7 @@ test("the two tools and their rules come only with a company backend", () => {
   assert.ok(!offered(demo).some((n) => ["compare_order", "upcoming_changes"].includes(n)));
   const ids = (session) => rulesFor(session).map((r) => r.id);
   assert.ok(ids({ whatIf: () => {}, changes: () => {} }).includes("order-what-if"));
+  assert.ok(ids({ whatIf: () => {}, changes: () => {} }).includes("fix-options"));
   assert.ok(ids({ whatIf: () => {}, changes: () => {} }).includes("rule-changes"));
   assert.ok(!ids({}).includes("order-what-if"));
 });

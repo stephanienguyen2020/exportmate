@@ -70,6 +70,8 @@ test("the exam's answers are worked out from the company's data", () => {
   assert.deepEqual(byId("company-documents-on-file").expect.containsAny, ["legality"]);
   assert.deepEqual(byId("company-markets").expect.contains, ["JP", "EU", "US"]);
   assert.match(byId("company-whatif-market").question, /PO-2291 went to Japan/);
+  assert.match(byId("company-fix-options").question, /^PO-2291 can't get its missing documents/);
+  assert.match(byId("company-fix-options").rubric, /Plot geolocation/);
   assert.equal(byId("company-follow-up-total").messages.length, 3);
   assert.deepEqual(byId("company-follow-up-total").expect.contains, ["48000"]);
   assert.equal(byId("company-follow-up-why").question, "Why is the first one missing them?");

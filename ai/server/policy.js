@@ -45,6 +45,12 @@ export const RULES = [
     prevents: "Order what-ifs answered from outside rules and news, running out of steps without citing the order (exam: \"What if PO-2291 went to the UK?\" failed after 7 model calls in 71 s, though the trade map's What if panel works it out from the company's own checklists).",
   },
   {
+    id: "fix-options",
+    when: "whatIf",
+    text: "When an order has a gap or can't meet a requirement in time and the user asks what to do about it (\"what are my options for PO-2291?\", \"PO-2291 can't get its geolocation before it ships\", \"do we have any solutions to alleviate this?\", \"how do we fix it?\"; \"this\" or \"it\" is the order or gap the conversation is about), lay out the options and recommend one. First call query_orders for the order (its gaps) and get_playbook (rules on its supplier, market or value, e.g. a supplier's allowance for new documents). Then call, together in one turn: compare_order with a later shipDate that leaves time to get what is missing (the playbook's allowance from today, else a month after the order's ship date); compare_order with another market the company ships to; and get_trade_risk for the order, when it is offered. Options: get the missing documents before the ship date (say how long the playbook allows), ship later, or ship elsewhere. For each, say what it needs (documents to reuse, to prepare, what is unknown) and its trade risk, each cited. Then recommend one with the reason, and list the steps to prepare it in order. Give only costs and duties the tools return; say freight and the cost of a delay are unknown. End with one line that the decision is the company's.",
+    prevents: "Gap-to-action questions answered with one option or general advice, though the what-if, the playbook and the trade risk can compare them from the company's own data (plan, 28 Nov 2026).",
+  },
+  {
     id: "rule-changes",
     when: "changes",
     text: "For what is changing soon (rules taking effect or changing in the markets the company ships to), call upcoming_changes, with days reaching the latest ship date that matters (at most 365). Give each change's date, market and what changes, cited with its source ref, and the orders it affects; no orderIds means no open order to that market ships on or after that date.",

@@ -201,6 +201,14 @@ export function examCases(company) {
       expect: { tools: ["compare_order"], contains: [gapped[0].id] },
       rubric: "From the order's what-if comparison for the later date: whether any checklist line takes effect or changes by then, and what still has to be prepared; invents no rule changes.",
     },
+    // From gap to action: the options for an order with a gap, compared and one recommended.
+    gapped[0] && {
+      id: "company-fix-options",
+      category: "trade-map",
+      question: `${gapped[0].id} can't get its missing documents before it ships. What are my options?`,
+      expect: { tools: ["query_orders", "compare_order"], args: { compare_order: { shipDate: "*" } }, contains: [gapped[0].id] },
+      rubric: `Lays out the options for ${gapped[0].id} (missing: ${gapTitles([gapped[0]]).join(", ") || "documents"}): get them before the ship date (with the playbook's allowance for ${gapped[0].supplier} if it has one), ship later, or ship to another market, each from the order's what-if comparisons (documents to reuse, to prepare, unknown). Recommends one with a reason and lists the steps to prepare it. Gives no freight or delay costs and invents no requirements the comparisons don't list.`,
+    },
     // Follow-ups: the second question only makes sense with the first.
     euTotal !== null && eu.length > 0 && {
       id: "company-follow-up-total",
@@ -223,6 +231,17 @@ export function examCases(company) {
       ],
       expect: { tools: ["query_orders"], contains: [gapped[0].id], containsAny: gapTitles([gapped[0]]) },
       rubric: `Explains ${gapped[0].id}'s missing documents and the rule behind each.`,
+    },
+    gapped[0] && {
+      id: "company-follow-up-options",
+      category: "follow-up",
+      messages: [
+        { role: "user", text: `What's the status of ${gapped[0].id}, and why?` },
+        { role: "model", text: `${gapped[0].id} needs action: ${gapTitles([gapped[0]]).join(", ") || "documents"} missing.` },
+        { role: "user", text: "Do we have any solutions to alleviate this?" },
+      ],
+      expect: { tools: ["compare_order"], contains: [gapped[0].id] },
+      rubric: `Reads "this" as ${gapped[0].id}'s gap and lays out the options (get the documents in time, ship later, another market) from the order's what-if comparisons, recommends one and lists the steps to prepare it.`,
     },
     // Easy: one lookup.
     {
