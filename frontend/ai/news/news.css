@@ -618,3 +618,11 @@
     transition: none;
   }
 }
+
+/* Why the alert has its level for this company: the measure's harshness and the orders it reaches. */
+.news-card > p.news-severity {
+  color: #3f4a3a;
+  border-left: 2px solid #c9d1c1;
+  padding-left: 8px;
+  margin-bottom: 10px;
+}

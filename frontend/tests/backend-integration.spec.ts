@@ -2368,6 +2368,63 @@ test("a company's News watch is about its own goods, shown by name", async ({ pa
   expect(stockAuth).toBe("Bearer dev:owner@example.com");
 });
 
+test("an alert whose trade measure was scored shows the company's severity and why", async ({ page }) => {
+  await fixture(page);
+  const plywood = { sku: "G-PLY", name: "Acacia plywood", hsCode: "4412.33", markets: ["US"], supplier: "Mill A", orders: ["PO-1"], source: "orders" };
+  await page.route("**/api/v1/news-goods**", (route) =>
+    route.fulfill({ json: { data: { kind: "company", items: [plywood], owner: { company: "Acme", about: "" }, watchedSince: null } } }),
+  );
+  const alert = (id: string, headline: string) => ({
+    id,
+    title: headline,
+    url: `https://news.example/${id}`,
+    publisher: "Trade news",
+    sourceName: "Trade news",
+    publishedAt: new Date().toISOString(),
+    severity: "medium",
+    direction: "risk",
+    headline,
+    why: "Why it matters.",
+    action: "",
+    affected: [{ sku: plywood.sku, name: plywood.name, reason: "US-bound plywood" }],
+    createdAt: new Date().toISOString(),
+  });
+  await page.route("**/api/v1/news-alerts**", (route) =>
+    route.fulfill({
+      json: { data: { scan: null, impacts: [alert("tariff~co-1", "US raises tariffs on furniture"), alert("ad~co-1", "US opens anti-dumping case on plywood")] } },
+    }),
+  );
+  const reason = "Medium harshness for Vietnam's HS 441233 into the US (your order's product); 1 open order it reaches ships within 90 days.";
+  await page.route("**/api/v1/news-matches**", (route) =>
+    route.fulfill({
+      json: { data: {
+        newsAvailable: true,
+        matches: [],
+        severities: [{
+          impactId: "ad~co-1",
+          level: "high",
+          reason,
+          harshness: { market: "US", exporter: "VN", hs6: "441233", level: "medium", score: 0.31,
+                       reasons: ["Imports grew 2.2× in a year"], scoredBy: "model", modelVersion: "2026-11-28" },
+          ownOrderRow: true,
+          ordersSoon: 1,
+        }],
+      }, meta: {} },
+    }),
+  );
+  await login(page);
+  await expect(page.getByText("CONNECTED WORKSPACE")).toBeVisible();
+  await page.goto("/#/workspace/news");
+  const cards = page.locator(".news-list .news-card");
+  // The scored alert takes the company's level and comes first; the other keeps the scan's.
+  await expect(cards.first()).toContainText("US opens anti-dumping case on plywood");
+  await expect(cards.first()).toContainText("HIGH · RISK");
+  await expect(cards.first().locator(".news-severity")).toHaveText(reason);
+  await expect(cards.first().locator(".news-severity")).toHaveAttribute("title", "Imports grew 2.2× in a year");
+  await expect(cards.nth(1)).toContainText("MEDIUM · RISK");
+  await expect(cards.nth(1).locator(".news-severity")).toHaveCount(0);
+});
+
 test("the material chain shows each link's source, check and the team's verdicts", async ({
   page,
 }) => {

@@ -88,9 +88,10 @@ trade map, News watch and the assistant with the knowledge graph. Please don't c
   medium or high, with its top reasons ("imports grew 4× in a year", "India cased the same product
   against two other countries"). On the order's page, in the trade map's what-ifs ("would Korea be
   safer?"), and in the assistant ("Is PO-2291 at risk of anti-dumping duties?").
-- **How harsh a case will be** (tested, coming to News watch): when the news reports a case, a second
-  model rates how badly it will cut that country's sales of the product to that market, and the
-  alert's severity follows from it and the company's orders.
+- **How harsh a case will be:** when the news reports an anti-dumping, anti-subsidy or safeguard
+  case, a second model rates how badly it will cut that country's sales of the product to that
+  market. In News watch, the alert's severity follows from it and the company's open orders, with
+  the reason under the headline.
 
 ### 💬 The assistant
 
@@ -146,8 +147,9 @@ Comtrade**). They give the number and the reasons; Gemini never makes up the num
 3. **How well:** on 1,278 cases it never saw (2018–2022), it ranked the ones that cut sales above the
    ones that didn't 69% of the time. Gemini rating the same cases from their headlines: 49%, a coin
    toss.
-4. **In News watch (next):** Gemini reads the article and writes down the case; the model rates its
-   harshness; a rule turns that and the company's orders into the alert's low, medium or high.
+4. **In News watch:** Gemini reads the article and writes down the case; the Order features job scores
+   its harshness once for every company; a rule turns that and each company's open orders into the
+   alert's low, medium or high, with its reason.
 
 📖 Design and results: [`ml/docs/`](ml/docs/) (trade defence risk and harshness).
 

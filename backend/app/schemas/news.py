@@ -49,9 +49,37 @@ class NewsOrderMatchOut(CamelCaseModel):
     path: list[NewsPathStepOut] = Field(default_factory=list)
 
 
+class HarshnessRowOut(CamelCaseModel):
+    """One scored row of the trade measure an alert reports: how harsh it is for that market,
+    exporting country and HS 6 (the same for every company)."""
+
+    market: str
+    exporter: str
+    hs6: str
+    level: Literal["high", "medium", "low"]
+    score: float | None
+    reasons: list[str]
+    scored_by: str  # model, or gemini
+    model_version: str
+
+
+class AlertSeverityOut(CamelCaseModel):
+    """An alert's severity for the caller's company (services/alert_severity.py): the measure's
+    harshness, adjusted by the company's open orders it reaches. Absent for an alert whose
+    measure has no score yet; News watch then shows the scan's level."""
+
+    impact_id: str
+    level: Literal["high", "medium", "low"]
+    reason: str
+    harshness: HarshnessRowOut
+    own_order_row: bool  # the harshness is the row of one of the company's own orders
+    orders_soon: int  # open orders it reaches shipping within 90 days
+
+
 class NewsMatchesOut(CamelCaseModel):
     news_available: bool  # False when News watch's Firestore couldn't be read
     matches: list[NewsOrderMatchOut]
+    severities: list[AlertSeverityOut] = Field(default_factory=list)
 
 
 class VerdictCountsOut(CamelCaseModel):

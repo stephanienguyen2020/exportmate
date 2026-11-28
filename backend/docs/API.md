@@ -894,6 +894,21 @@ News watch (the AI service) matches each article to the company's goods (what it
 ```
 `path` is how the graph reached the order, in steps (`mention`, `supplier`, `product`, `order`); a supplier path reads e.g. *acacia logs, VN → Binh Phu Wood ("buys acacia from Vietnam (species document)") → Logs (HS 4403) → Veneer sheets (HS 4408, "used to make", with the FAO quote and link) → Plywood (HS 4412) → PO-2291*. Empty for an order a person linked. One entry per alert and order: every current suggestion (with its verdict, or `review: null` while it awaits one), plus orders a person linked or reviewed that are no longer suggested (shipped, HS code changed). Only alerts News watch returns now are listed. `newsAvailable: false` and no matches when the AI service can't be reached.
 
+`severities`: each alert's severity for the caller's company, for alerts whose trade measure has a
+harshness score (`harshness_scores`; services/alert_severity.py). The level is the harshness of the
+row for one of the company's own orders (its market, exporting country and HS 6), else the case's
+harshest row; one up when an open order the alert reaches ships within 90 days (not only through a
+doubted link; a confirmed order always counts), one down when it reaches none:
+```json
+{"impactId": "a1b2…~co-1", "level": "high",
+ "reason": "Medium harshness for Vietnam's HS 441233 into the US (your order's product); 1 open order it reaches ships within 90 days.",
+ "harshness": {"market": "US", "exporter": "VN", "hs6": "441233", "level": "medium", "score": 0.31,
+               "reasons": ["Imports grew 2.2× in a year"], "scoredBy": "model", "modelVersion": "2026-11-28"},
+ "ownOrderRow": true, "ordersSoon": 1}
+```
+Alerts with no score (not scored yet, or a kind the model doesn't cover) are left out, and News
+watch shows the scan's level for them.
+
 ### `GET /news-matches/accuracy` (viewer)
 ```json
 {"data": {"byWay": [{"via": "supplier", "confirmed": 1, "rejected": 1}, {"via": "hs", "confirmed": 4, "rejected": 3},
