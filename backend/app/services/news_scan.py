@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from google.api_core.exceptions import NotFound
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import gemini
 from app.core.config import get_settings
@@ -30,18 +31,23 @@ from app.core.rag_index import (
     sync_goods_docs,
     sync_source_docs,
 )
+from app.core.trade_risk_job import start_unscored_measures
 from app.core.untrusted_text import find_injection
 from app.database.news_store import NewsStore, get_news_store
+from app.database.queries import harshness as harshness_queries
+from app.database.session import open_session
 from app.services.news_alerts import alert_visible
 from app.services.news_scan_rules import (
     SCAN_POLICY_VERSION,
     Assessments,
+    article_measures,
     assessment_prompt,
     clean_measure,
     clean_mentions,
     collect_candidates,
     company_reading,
     decide,
+    measures_to_score,
 )
 from app.services.news_sources import NewsAccess
 
@@ -216,6 +222,23 @@ def scan_goods(
     }
 
 
+def _save_measures(scan_id: str, measures: dict[str, dict]) -> bool:
+    """Saves the new articles' measures to `trade_measures`; False when Postgres can't be reached
+    (the scan goes on: the alerts keep their measure, only the scoring waits)."""
+    if not measures:
+        return True
+    try:
+        with open_session() as db:
+            harshness_queries.add_trade_measures(db, measures)
+            db.commit()
+        return True
+    except SQLAlchemyError as error:
+        log.error(
+            "scan.measures_not_saved", extra={"scan_id": scan_id, "error": type(error).__name__}
+        )
+        return False
+
+
 def _read_feeds(sources: list[dict]) -> tuple[list[list[dict] | None], list[dict]]:
     """Every source's articles (None when it failed) and its status, with its owner (None when
     shared), so a caller is only shown the sources it can see."""
@@ -377,9 +400,13 @@ def _scan(store: NewsStore, scan_id: str, started: datetime, max_age_days: int) 
     goods = scan_goods(store, scan_id, fresh, sources_by_id, company_settings)
     found = goods["found"]
     alerted = {f["articleId"] for f in found}
+    measures = article_measures(found)
     failed = [a for a in fresh if a["id"] in goods["failed"]]
     analysed += [
-        {**a, "relevant": a["id"] in alerted} for a in fresh if a["id"] not in goods["failed"]
+        {**a, "relevant": a["id"] in alerted}
+        | ({"measure": measures[a["id"]]} if a["id"] in measures else {})
+        for a in fresh
+        if a["id"] not in goods["failed"]
     ]
     company_impacts: dict[str, int] = {}
     for alert in found:
@@ -405,6 +432,15 @@ def _scan(store: NewsStore, scan_id: str, started: datetime, max_age_days: int) 
     except Exception as error:  # noqa: BLE001 (recorded on the scan)
         index_error = str(error)
         log.error("scan.index_failed", extra={"scan_id": scan_id, "error": index_error})
+
+    # 7. Keep the trade measures the new articles report (Postgres `trade_measures`, one per
+    # article for every company), and start the Order features job, whose harshness model scores
+    # the ones with no score yet.
+    fresh_ids = {a["id"] for a in fresh}
+    new_measures = {k: v for k, v in measures.items() if k in fresh_ids}
+    measures_saved = _save_measures(scan_id, new_measures)
+    to_score = measures_to_score(new_measures) if measures_saved else {}
+    measures_started = start_unscored_measures() if to_score else False
 
     now = _now_iso()
     for status in source_status:
@@ -440,6 +476,10 @@ def _scan(store: NewsStore, scan_id: str, started: datetime, max_age_days: int) 
         "companyImpacts": company_impacts,
         # Records sent to RAG Engine (new or changed); None when the import failed or is off.
         "indexed": indexed["imported"] if indexed else None,
+        # Trade measures the new articles report, and those the harshness model was started for
+        # (0 when none, or no job is set up).
+        "measuresSaved": len(new_measures) if measures_saved else 0,
+        "measuresToScore": len(to_score) if measures_started else 0,
     }
     if goods["error"]:
         summary["error"] = (

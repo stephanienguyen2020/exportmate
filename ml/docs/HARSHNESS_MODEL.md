@@ -52,7 +52,7 @@ Order features job (ml/, the trade risk job: it owns both models)
      - anti-dumping, anti-subsidy, safeguard: the model
      - any other kind: Gemini, given the row's trade figures and the rules
        the model learned
-     Save the rows in Postgres (measure_scores), one set per article,
+     Save the rows in Postgres (harshness_scores), one set per article,
      shared by every company
         │
         ▼
@@ -76,8 +76,14 @@ checked for form only there: the scan job has no database, so whether a code exi
 **Step 3, the rows.** "US opens a case on plywood from Vietnam and China" gives two rows: US, VN,
 441231 and US, CN, 441231. If the article names only a heading (4412, plywood), code takes the HS 6
 codes under it that the market really imports from that origin (from BACI), so each row has trade
-figures. A cap (say 20 rows per article) keeps a vague article from making hundreds. A safeguard
-names no origin, so it gives a row for each of the market's 10 biggest suppliers of the product.
+figures (the 5 codes it imports most from the named origins). A cap of 20 rows per article keeps a
+vague article from making hundreds. A safeguard names no origin, so it gives a row for each of the
+market's 10 biggest suppliers of the product. Built: `ml/harshness/scoring.py`. As with orders'
+pairs, the job is only told to look: the scan saves each new article's measure in Postgres
+(`trade_measures`) and starts the job with `--unscored-measures`, which scores the measures with no
+score yet. Each row's features come from the functions that built the training
+rows (`past_duty_rates`, `past_fall_rates`, `market_shape` in `harshness.py`), so training and scoring
+can't drift apart.
 
 **Step 7, which row.** An order's row is its own pair: destination market, the company's country,
 the order's HS 6 (the same pair the trade risk model scores, `order_trade_pairs`). If the article has
@@ -152,7 +158,10 @@ Five candidates are built and tested; the results doc says which one won.
 4. **Both:** ended in a duty and imports fell.
 5. **Both, compared with the rest.**
 
-Output: a probability, turned into low, medium or high with thresholds, like the trade risk model.
+Output: a probability, turned into low, medium or high. The cut-offs come from the walk-forward
+scores of 2018-2022, which no model saw in training: the top quarter is high, the bottom quarter low
+(`harshness final`, saved in the model's `report.json`). On those years imports fell after 57% of the
+high cases, 34% of the medium and 19% of the low.
 
 ### Features
 
@@ -205,7 +214,7 @@ a few thousand rows (`PARAMS` in `harshness.py`).
 | Tariff changes, bans, quotas | Global Trade Alert (licence to check), WITS/TRAINS or WTO tariff data, WTO quantitative restrictions | Later kinds | No |
 | Product rules (food safety, technical rules) | WTO ePing and Trade Concerns; EU RASFF and US FDA border rejections | Last kind | No |
 
-How sources are joined (`harshness_cases.py`): a WTO or EU case is the same as a TTBD case when the
+How sources are joined (`harshness/cases.py`): a WTO or EU case is the same as a TTBD case when the
 market, origin and kind match and they opened within 45 days of each other. TTBD's record is kept
 and the other fills its missing outcome and dates; cases TTBD doesn't have are added. A WTO case
 whose conclusion is "affirmative" but has no date the duty came into force counts as "no duty" once
@@ -244,11 +253,11 @@ Limits:
 How to run it:
 
 ```sh
-uv run python -m trade_risk.harshness_cases download   # WTO portal and EU TRON pages (cached)
-uv run python -m trade_risk.harshness_cases build      # the case table with outcomes
-uv run python -m trade_risk.harshness build            # rows, labels, features -> data/interim/trade_risk/harshness.parquet
-uv run python -m trade_risk.harshness tune             # model settings, picked on 2015-2017
-uv run python -m trade_risk.harshness compare          # walk-forward test of every label -> models/harshness/<run>/
+uv run python -m harshness.cases download   # WTO portal and EU TRON pages (cached)
+uv run python -m harshness.cases build      # the case table with outcomes
+uv run python -m harshness.train build            # rows, labels, features -> data/interim/trade_risk/harshness.parquet
+uv run python -m harshness.train tune             # model settings, picked on 2015-2017
+uv run python -m harshness.train compare          # walk-forward test of every label -> models/harshness/<run>/
 ```
 
 ## What we keep from version 1, and what we drop
@@ -273,28 +282,30 @@ Drop:
 
 ## Where it runs and where it is stored
 
-- **Code:** in `ml/trade_risk/` (`harshness_cases.py`, `harshness.py`), next to the trade risk model,
-  sharing its features and training code.
-- **Stored:** a Postgres table `measure_scores`, one row per article x market x origin x HS 6: the
+- **Code:** `ml/harshness/` (`cases.py`, `train.py`, `scoring.py`), next to the trade risk model
+  (`ml/trade_risk/`), whose features and training code it uses. The job's entry point, `ml/job.py`,
+  sends `--unscored-measures` to the harshness model and the rest (`--unscored-pairs`, `--pair`,
+  the monthly run) to trade risk.
+- **Stored:** a Postgres table `harshness_scores`, one row per article x market x origin x HS 6: the
   measure's kind and stage, harshness (score and level), who scored it (model or Gemini), the model
   version and the date. Scored once, shared by every company. The per-company severity is worked out
   when the alert is read (steps 6 and 7), not stored.
 - **Who scores:** the Order features job (`ml/`), the same job that scores trade risk. A measure row
   is a pair like an order's, so the job fetches its figures (Comtrade, or BACI) the same way, then
-  scores it and saves it to `measure_scores`. The scan only starts the job with the rows. One job,
+  scores it and saves it to `harshness_scores`. The scan only starts the job with the rows. One job,
   two models; the backend image doesn't need LightGBM, XGBoost or CatBoost.
 - **First stage (simple):** the job loads the model files itself. Until an alert's rows are saved,
   News watch says "The harshness score is being worked out. Check again later."
-- **Model files:** training writes them to `ml/models/harshness/<run>/` (git-ignored), and the job
-  loads the newest. In production they go into the job's Docker image or a Cloud Storage bucket; in
-  the target design, Vertex AI Model Registry holds them and an endpoint loads them.
+- **Model files:** `harshness final` writes them to `ml/models/harshness/<run>/` (git-ignored), and the
+  job loads the newest. In production `ml/upload.sh` sends them to the bucket the job mounts; in the
+  target design, Vertex AI Model Registry holds them and an endpoint loads them.
 - **Target (diagram):** the Order features job calls two Vertex AI endpoints, trade risk and
   harshness (`docs/architecture/trade-defence-risk-architecture.excalidraw`, with the news part).
 
 ## Decided
 
 1. Test every label; keep what tests best.
-2. Store harshness once per row in `measure_scores`, shared by all companies.
+2. Store harshness once per row in `harshness_scores`, shared by all companies.
 3. Code lives in `ml/` with the trade risk model.
 4. The Order features job scores harshness too (one job, two models). It loads the files first; a
    Vertex AI endpoint in the target design.

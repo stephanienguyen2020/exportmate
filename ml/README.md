@@ -8,7 +8,7 @@ anti-subsidy case against an exporting country on a product next year?
 - Design (use case, data, features, training, how it is served): [`docs/TRADE_DEFENCE_RISK_MODEL.md`](docs/TRADE_DEFENCE_RISK_MODEL.md)
 - What each test found: [`docs/TRADE_DEFENCE_RISK_RESULTS.md`](docs/TRADE_DEFENCE_RISK_RESULTS.md)
 
-The **harshness model** (`trade_risk/harshness*.py`, severity model v2): once a case is opened, how
+The **harshness model** (`harshness/`, severity model v2): once a case is opened, how
 badly will it cut imports of that product from that origin into that market? Offline only so far.
 
 - Design: [`docs/HARSHNESS_MODEL.md`](docs/HARSHNESS_MODEL.md)
@@ -66,7 +66,7 @@ It needs the prepared data above, the model, `DATABASE_URL` (the backend's, `pos
 `postgresql+psycopg://`) and `COMTRADE_API_KEY` (environment or `ml/.env`).
 
 ```sh
-uv run python -m trade_risk.order_features --new                # orders' pairs with no score yet (the backend starts this)
+uv run python -m trade_risk.order_features --unscored-pairs     # orders' pairs with no score yet (the backend starts this)
 uv run python -m trade_risk.order_features --pair US:VN:441231   # one pair: destination, exporting country, HS code
 uv run python -m trade_risk.order_features                       # monthly: orders' pairs and pairs scored before, and the case list
 uv run python -m trade_risk.order_features --rescore             # after a new model: score saved features again, no downloads
@@ -74,8 +74,12 @@ uv run python -m trade_risk.order_features --no-comtrade --pair … # BACI only
 uv run pytest                                                    # unit tests
 ```
 
-The backend starts it after saving orders with new pairs, and for a what-if pair with no score: locally set `TRADE_RISK_JOB_COMMAND="uv run
-python -m trade_risk.order_features"` in `backend/.env` (it runs in `../ml`).
+The backend starts it after saving orders with new pairs, and for a what-if pair with no score; the
+news scan saves the trade measures new articles report (`trade_measures`) and starts it with
+`--unscored-measures` (the harshness model). The image's entry point is `job.py`, which sends
+`--unscored-measures` to `harshness/scoring.py` and everything else to `trade_risk/order_features.py`.
+Locally set `TRADE_RISK_JOB_COMMAND="uv run python -m job"`
+in `backend/.env` (it runs in `../ml`).
 
 A pair costs about 5 Comtrade calls the first time (51 months, 12 a call) and 1 a month after (the
 months not yet reported); the free key allows 500 a day. US imports have no reported weight on
@@ -104,7 +108,7 @@ PROJECT_ID=$PROJECT_ID ml/upload.sh
 PROJECT_ID=$PROJECT_ID ml/deploy.sh
 # 4. The case list into the app database, then score the orders' pairs:
 gcloud run jobs execute exportmate-order-features --project $PROJECT_ID --region asia-southeast1 --args=--cases --wait
-gcloud run jobs execute exportmate-order-features --project $PROJECT_ID --region asia-southeast1 --args=--new --wait
+gcloud run jobs execute exportmate-order-features --project $PROJECT_ID --region asia-southeast1 --args=--unscored-pairs --wait
 ```
 
 After preparing new data or training a new model, run `ml/upload.sh` again (the job picks the
@@ -120,15 +124,27 @@ sources:
 
 | Source | Folder in `data/raw/` | Download | Terms |
 | --- | --- | --- | --- |
-| WTO Trade Remedies Data Portal: anti-dumping and anti-subsidy investigations, HS codes, conclusions, dates duties came into force | `wto_trade_remedies/` | `uv run python -m trade_risk.harshness_cases download` | WTO public data; cite "WTO Trade Remedies Data Portal" |
+| WTO Trade Remedies Data Portal: anti-dumping and anti-subsidy investigations, HS codes, conclusions, dates duties came into force | `wto_trade_remedies/` | `uv run python -m harshness.cases download` | WTO public data; cite "WTO Trade Remedies Data Portal" |
 | EU TRON: EU trade defence cases, CN codes, provisional and final duty dates | `eu_tron/` | the same step | European Commission public data |
 
 TTBD's safeguards (`Global safeguard measures`) come from the TTBD download above.
 
 ```sh
-uv run python -m trade_risk.harshness_cases download   # WTO portal and EU TRON pages (cached; about 1 h the first time)
-uv run python -m trade_risk.harshness_cases build      # one case table, outcomes from all sources -> harshness_cases.parquet
-uv run python -m trade_risk.harshness build            # rows, labels, features -> harshness.parquet
-uv run python -m trade_risk.harshness tune             # model settings, picked on 2015-2017
-uv run python -m trade_risk.harshness compare          # walk-forward test of every label -> models/harshness/<run>/ (HARSHNESS_RUN names the run)
+uv run python -m harshness.cases download   # WTO portal and EU TRON pages (cached; about 1 h the first time)
+uv run python -m harshness.cases build      # one case table, outcomes from all sources -> harshness_cases.parquet
+uv run python -m harshness.train build            # rows, labels, features -> harshness.parquet
+uv run python -m harshness.train tune             # model settings, picked on 2015-2017
+uv run python -m harshness.train compare          # walk-forward test of every label -> models/harshness/<run>/ (HARSHNESS_RUN names the run)
+uv run python -m harshness.train final            # the app's model: level cut-offs from the walk-forward scores, trained on every case
 ```
+
+The Order features job scores the measures the news scan saved (`harshness/scoring.py`), into
+`harshness_scores`:
+
+```sh
+uv run python -m job --unscored-measures         # the trade_measures rows with no score yet (--no-comtrade: BACI only)
+uv run python -m job --measure-article <id>      # one article's measure, scored again
+```
+
+It needs the trade risk model and the harshness model (`models/harshness/<run>/`), and the prepared
+tables `harshness_cases.parquet` and `harshness.parquet`; `ml/upload.sh` sends all of them to the bucket.

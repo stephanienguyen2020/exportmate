@@ -19,7 +19,8 @@ URL = "/api/v1/trade-risk"
 
 @pytest.fixture
 def backfills(monkeypatch) -> dict[str, list[list[str]]]:
-    """What the job was started with: orders' new pairs (`--new`), or named pairs (`--pair`)."""
+    """What the job was started with: orders' pairs with no score (`--unscored-pairs`), or named
+    pairs (`--pair`)."""
     started: dict[str, list[list[str]]] = {"new": [], "named": []}
 
     def record(kind):
@@ -265,5 +266,21 @@ def test_the_job_starts_once_per_pair_in_ten_minutes(monkeypatch):
     assert started == [
         ["--pair", "US:VN:441233"],
         ["--pair", "IN:VN:441192"],
-        ["--new"],
+        ["--unscored-pairs"],
     ]
+
+
+def test_the_news_scan_starts_the_job_for_unscored_measures_at_once(monkeypatch):
+    """The scan's process ends with the scan, so the job is started before it returns; the job
+    reads the measures from trade_measures."""
+    calls: list[tuple[str, list[str]]] = []
+    monkeypatch.setattr(
+        trade_risk_job, "_run_cloud_job", lambda job, args: calls.append((job, args))
+    )
+    settings = trade_risk_job.get_settings()
+    monkeypatch.setattr(settings, "trade_risk_job_command", "")
+    monkeypatch.setattr(settings, "trade_risk_job", "")
+    assert trade_risk_job.start_unscored_measures() is False
+    monkeypatch.setattr(settings, "trade_risk_job", "projects/p/locations/l/jobs/j")
+    assert trade_risk_job.start_unscored_measures() is True
+    assert calls == [("projects/p/locations/l/jobs/j", ["--unscored-measures"])]

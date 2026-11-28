@@ -1,7 +1,7 @@
 """Order features job: fresh figures, features and risk scores for the pairs companies' orders need.
 
     uv run python -m trade_risk.order_features                    # monthly: orders' pairs and pairs scored before
-    uv run python -m trade_risk.order_features --new              # backfill: orders' pairs with no score yet
+    uv run python -m trade_risk.order_features --unscored-pairs   # backfill: orders' pairs with no score yet
     uv run python -m trade_risk.order_features --pair US:VN:441231 # one pair: destination country,
                                                                   # exporting country, HS code
     uv run python -m trade_risk.order_features --rescore          # a new model: score saved features again
@@ -314,7 +314,10 @@ def baci_figures(market: str, model_hs6: str, baci: pd.DataFrame) -> Figures:
     return Figures(rows, totals, LAST_TRADE_YEAR, year, year, "baci", to_save)
 
 
-def reasons_for(row: pd.Series, contributions: np.ndarray, features: list[str], names: dict) -> list[dict]:
+def reasons_for(row: pd.Series, contributions: np.ndarray, features: list[str], names: dict,
+                extra_text: dict | None = None) -> list[dict]:
+    """Up to REASON_LIMIT sentences for the features that raised the score most; `extra_text` words
+    another model's features (the harshness model's)."""
     worded = row.copy()
     worded["market"] = names.get(row["market"], row["market"])
     worded["exporter"] = names.get(row["exporter"], row["exporter"])
@@ -326,7 +329,8 @@ def reasons_for(row: pd.Series, contributions: np.ndarray, features: list[str], 
         value = row[feature]
         if value is None or (isinstance(value, float) and np.isnan(value)):
             continue
-        text = (NO_FIGURES_TEXT.get(feature) or REASON_TEXT.get(feature, lambda x, r: None))(value, worded)
+        worder = NO_FIGURES_TEXT.get(feature) or (extra_text or {}).get(feature) or REASON_TEXT.get(feature)
+        text = worder(value, worded) if worder else None
         if text:
             result.append({"feature": feature, "text": text[0].upper() + text[1:], "contribution": round(float(contributions[index]), 4)})
     return result
@@ -436,33 +440,45 @@ class Job:
             name = self.countries.names.get(market, market)
             return self.no_data(pair, f"{name} has opened no anti-dumping or anti-subsidy cases in our records.",
                                 model_hs6, level="low")
-        baci = baci_rows(market, model_hs6)
+        figures = self.pair_figures(db, pair, market, model_hs6)
+        return self.score(db, pair, market, exporter, model_hs6, figures)
+
+    def pair_figures(self, db: psycopg.Connection, pair: Pair, market: str, model_hs6: str) -> Figures:
+        """The market's imports of the product from every exporter: Comtrade's latest 12 months (and the
+        windows before them), saved to import_figures, else BACI's latest year."""
         figures = comtrade_figures(pair, market, pair.hs6, stored_months(db, pair), self.countries, self.key, self.today)
         save_figures(db, pair, figures.to_save, self.countries)
         if figures.trade.empty:
             # Comtrade's latest 12 months aren't complete or recent: BACI's latest year.
-            figures = baci_figures(market, model_hs6, baci)
+            figures = baci_figures(market, model_hs6, baci_rows(market, model_hs6))
             save_figures(db, pair, figures.to_save, self.countries)
         else:
             figures.trade["hs6"] = model_hs6
-        return self.score(db, pair, market, exporter, model_hs6, figures)
+        return figures
 
-    def score(self, db, pair: Pair, market: str, exporter: str, model_hs6: str, figures: Figures) -> dict:
+    def flow_row(self, db: psycopg.Connection, pair: Pair, exporter: str, model_hs6: str,
+                 figures: Figures) -> tuple[pd.DataFrame | None, str]:
+        """The pair's features (a one-row frame of FEATURES), saved to trade_flow_features; or None and why."""
         panel = trade_features(figures.trade, figures.exporter_totals, years=[figures.year]) if not figures.trade.empty else None
         match = panel[panel["exporter"] == exporter] if panel is not None and not panel.empty else None
         if match is None or match.empty:
             sold = figures.trade[(figures.trade["exporter"] == exporter) & (figures.trade["year"] == figures.year)]["value_usd"].sum() \
                 if not figures.trade.empty else 0
-            note = ("Imports under $1M a year: too small for the model to score." if sold > 0
-                    else "No recorded imports of this product from this country in the latest figures.")
             # Older features would otherwise be scored again by --rescore.
             db.execute("DELETE FROM trade_flow_features WHERE market = %s AND exporter = %s AND hs6 = %s",
                        (pair.market, pair.exporter, pair.hs6))
+            return None, ("Imports under $1M a year: too small for the model to score." if sold > 0
+                          else "No recorded imports of this product from this country in the latest figures.")
+        frame = history_features(match.reset_index(drop=True), self.cases, self.today.year)
+        save_features(db, pair, model_hs6, frame.iloc[0], figures)
+        return frame, ""
+
+    def score(self, db, pair: Pair, market: str, exporter: str, model_hs6: str, figures: Figures) -> dict:
+        frame, note = self.flow_row(db, pair, exporter, model_hs6, figures)
+        if frame is None:
             return {**self.no_data(pair, note, model_hs6), "data_from": figures.data_from or None,
                     "data_to": figures.data_to or None, "data_source": figures.data_source or None}
-        frame = history_features(match.reset_index(drop=True), self.cases, self.today.year)
         row = frame.iloc[0]
-        save_features(db, pair, model_hs6, row, figures)
         score = float(self.model.score(frame)[0])
         percentile = self.model.percentile(np.array([score]))
         contributions = self.model.contributions(frame)[0]
@@ -514,7 +530,7 @@ def known_pairs(db: psycopg.Connection) -> list[Pair]:
     return [Pair(*row) for row in rows]
 
 
-def new_pairs(db: psycopg.Connection) -> list[Pair]:
+def unscored_pairs(db: psycopg.Connection) -> list[Pair]:
     """Orders' pairs with no score yet (the backend saves them with each order)."""
     rows = db.execute(
         "SELECT DISTINCT p.market, p.exporter, p.hs6 FROM order_trade_pairs p WHERE NOT EXISTS ("
@@ -526,7 +542,7 @@ def new_pairs(db: psycopg.Connection) -> list[Pair]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--pair", action="append", default=[], help="DESTINATION:EXPORTER:HS, e.g. US:VN:441231")
-    parser.add_argument("--new", action="store_true", help="score orders' pairs that have no score yet")
+    parser.add_argument("--unscored-pairs", action="store_true", help="score orders' pairs that have no score yet")
     parser.add_argument("--rescore", action="store_true", help="score every saved pair's features again")
     parser.add_argument("--cases", action="store_true", help="copy the case list to trade_cases only")
     parser.add_argument("--no-comtrade", action="store_true", help="use BACI only (no Comtrade calls)")
@@ -539,13 +555,13 @@ def main() -> None:
         job = Job(date.today(), use_comtrade=not (args.no_comtrade or args.rescore))
         print(f"model {job.model.version}")
         empty_cases = db.execute("SELECT NOT EXISTS (SELECT 1 FROM trade_cases)").fetchone()[0]
-        if not (args.pair or args.new) or empty_cases:
+        if not (args.pair or args.unscored_pairs) or empty_cases:
             print(f"trade_cases: {save_cases(db, job.cases, job.countries):,} rows")
             db.commit()
         if args.pair:
             pairs = [parse_pair(p, job.countries) for p in args.pair]
         else:
-            pairs = new_pairs(db) if args.new else known_pairs(db)
+            pairs = unscored_pairs(db) if args.unscored_pairs else known_pairs(db)
         for pair in pairs:
             try:
                 result = job.rescore_pair(db, pair) if args.rescore else job.run_pair(db, pair)

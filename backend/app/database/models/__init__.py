@@ -9,6 +9,7 @@ from app.database.models.analysis import (
 )
 from app.database.models.audit import AuditEvent
 from app.database.models.base import Base
+from app.database.models.harshness import HarshnessScore, TradeMeasure
 from app.database.models.hs_code import (
     EMBEDDING_DIMENSIONS,
     HsCodeSuggestion,
@@ -96,6 +97,7 @@ __all__ = [
     "GraphNodeKind",
     "GraphRelation",
     "GraphSource",
+    "HarshnessScore",
     "HsCodeSuggestion",
     "HsHeading",
     "HsSuggestionStatus",
@@ -146,6 +148,7 @@ __all__ = [
     "SupplierSourcing",
     "TradeCase",
     "TradeFlowFeatures",
+    "TradeMeasure",
     "TradeRiskScore",
     "User",
 ]

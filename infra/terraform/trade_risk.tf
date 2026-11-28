@@ -1,6 +1,6 @@
 # Trade defence risk: the Order features job (ml/trade_risk/order_features.py) scores each
 # order's market, exporting country and HS code into the app database. The backend starts it for
-# new pairs (--new, --pair ...), and Cloud Scheduler runs it monthly over every pair. Its code is
+# new pairs (--unscored-pairs, --pair ...), and Cloud Scheduler runs it monthly over every pair. Its code is
 # the image (ml/deploy.sh); the prepared data and the trained model are in the ML bucket
 # (ml/upload.sh), mounted read-only.
 

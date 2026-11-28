@@ -289,7 +289,7 @@ cut-offs, `ml/models/trade_risk/<date>/`) into the job and scores them there; no
   written when an order is saved, edited or imported, deleted with the order; refreshed when its
   risk is read, e.g. after the company's country changed). It is matched to the other tables by
   value (market, exporter, hs6), not by key: a new pair has no score yet, and scores keep a row
-  per scoring. `--new` scores the pairs there with no score (the backend starts it after saving
+  per scoring. `--unscored-pairs` scores the pairs there with no score (the backend starts it after saving
   orders); the monthly run refreshes those pairs and every pair scored before (what-ifs, and
   orders since deleted: the cleanup can come later); `--pair` scores one named pair (what-ifs).
 - **Codes:** Postgres uses alpha-2 countries (EU, EAEU and GCC for the customs unions); the job
@@ -343,7 +343,7 @@ Only the pairs orders need are kept (thousands of rows, not BACI's millions): th
 in BigQuery for training.
 
 **Backfill:** when an order is saved, edited or imported with a pair that has no score, the backend
-starts the same job (`--new`: about 5 Comtrade calls and one score a pair, under a minute
+starts the same job (`--unscored-pairs`: about 5 Comtrade calls and one score a pair, under a minute
 locally), so the score is almost always ready before anyone opens the order. A what-if pair with
 no score starts it with `--pair`. Either way the API answers `pending` until the score is there.
 We assume Comtrade calls are not limited (one user for now); the free key's 500 a day would make
