@@ -150,5 +150,7 @@ uv run python -m job --unscored-measures         # the trade_measures rows with 
 uv run python -m job --measure-article <id>      # one article's measure, scored again
 ```
 
-It needs the trade risk model and the harshness model (`models/harshness/<run>/`), and the prepared
-tables `harshness_cases.parquet` and `harshness.parquet`; `ml/upload.sh` sends all of them to the bucket.
+It needs the harshness model (`models/harshness/<run>/`) and the prepared tables `harshness_cases.parquet`
+and `harshness.parquet`; `ml/upload.sh` sends them to the bucket. Measures of other kinds (tariffs, bans,
+quotas, product rules) are rated by Gemini (`harshness/gemini_rating.py`), which needs `GEMINI_PROJECT` (or
+`GOOGLE_CLOUD_PROJECT`) and Google credentials; `GEMINI_MODEL` picks the model (default gemini-3.5-flash).

@@ -114,7 +114,9 @@ the measure and the company's goods together, in one answer, for each company it
   anything else): Gemini still gives harshness, but it rates only the measure, not the company, and
   it is given the row's trade figures (from the Order features job) and the rules the model learned
   (in the results doc). That lifted Gemini from guessing to near the model on the case test. So both paths give the same thing to step 7. A kind moves to the model later only when
-  it has label data (see "Order of kinds").
+  it has label data (see "Order of kinds"). Built: the Order features job rates these rows in one
+  Gemini call per measure (`ml/harshness/gemini_rating.py`) into `harshness_scores` with
+  `scored_by` gemini; its reasons are checked never to quote a money amount.
 - **The company part moves to a rule in code (step 7)** for every kind. Same facts in, same answer
   out, and the reason can be shown ("high: hits two orders worth $42,000 shipping in 3 weeks").
 - Each kind moves from Gemini to the model only after the model beats Gemini on it (see "How we

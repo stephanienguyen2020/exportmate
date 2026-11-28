@@ -90,8 +90,9 @@ trade map, News watch and the assistant with the knowledge graph. Please don't c
   safer?"), and in the assistant ("Is PO-2291 at risk of anti-dumping duties?").
 - **How harsh a case will be:** when the news reports an anti-dumping, anti-subsidy or safeguard
   case, a second model rates how badly it will cut that country's sales of the product to that
-  market. In News watch, the alert's severity follows from it and the company's open orders, with
-  the reason under the headline.
+  market; for other measures (tariffs, bans, quotas, product rules) Gemini rates it from the same
+  trade figures and what the model learned. In News watch, the alert's severity follows from it and
+  the company's open orders, with the reason under the headline.
 
 ### 💬 The assistant
 

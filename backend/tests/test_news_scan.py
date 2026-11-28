@@ -245,7 +245,7 @@ def test_a_trade_measure_is_saved_once_per_article_and_sent_to_be_scored(world, 
     assert (scan["measuresSaved"], scan["measuresToScore"]) == (1, 1)
 
 
-def test_only_the_models_kinds_with_a_market_and_a_code_are_scored():
+def test_measures_with_a_market_and_a_code_are_scored():
     measure = {"kind": "anti_dumping", "markets": ["EU"], "productHs": ["441233"]}
     alerts = [
         {"articleId": "a", "measure": measure},
@@ -256,7 +256,8 @@ def test_only_the_models_kinds_with_a_market_and_a_code_are_scored():
     ]
     measures = article_measures(alerts)
     assert measures["a"] == measure and set(measures) == {"a", "b", "c"}
-    assert measures_to_score(measures) == {"a": measure}
+    # Every kind: the model scores anti-dumping, Gemini rates the tariff.
+    assert measures_to_score(measures) == {"a": measure, "b": {**measure, "kind": "tariff"}}
 
 
 def test_an_article_one_company_couldnt_assess_is_tried_again(world, fake_gemini):

@@ -28,8 +28,8 @@ def measure(**fields) -> Measure:
 
 
 def test_a_measure_is_read_from_its_row():
-    row = ("abc", "safeguard", "opening", ["IN"], [], ["720917"])
-    assert measure_of(row) == Measure("abc", "safeguard", "opening", ("IN",), (), ("720917",))
+    row = ("abc", "safeguard", "opening", ["IN"], [], ["720917"], "cold-rolled steel")
+    assert measure_of(row) == Measure("abc", "safeguard", "opening", ("IN",), (), ("720917",), "cold-rolled steel")
 
 
 def test_a_heading_becomes_the_codes_the_market_imports_most_from_the_origins():

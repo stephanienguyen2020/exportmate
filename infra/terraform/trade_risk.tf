@@ -38,6 +38,17 @@ resource "google_project_iam_member" "trade_risk_cloudsql_client" {
   member  = "serviceAccount:${google_service_account.trade_risk.email}"
 }
 
+# Gemini rates the harshness of the news' measures the model doesn't cover (ml/harshness/gemini_rating.py).
+# With var.gemini_project set, Gemini runs there instead: that project's owner grants this service
+# account roles/aiplatform.user there (as for the backend's), e.g.
+#   gcloud projects add-iam-policy-binding <gemini_project> --role roles/aiplatform.user \
+#     --member serviceAccount:exportmate-order-features@<project_id>.iam.gserviceaccount.com
+resource "google_project_iam_member" "trade_risk_vertex" {
+  project = var.project_id
+  role    = "roles/aiplatform.user"
+  member  = "serviceAccount:${google_service_account.trade_risk.email}"
+}
+
 # The same database and user as the backend (it writes the trade risk tables).
 resource "google_secret_manager_secret_iam_member" "trade_risk_reads_database_url" {
   secret_id = google_secret_manager_secret.database_url.id
@@ -94,7 +105,7 @@ resource "google_cloud_run_v2_job" "trade_risk" {
       }
 
       containers {
-        # ml/deploy.sh sets the real image; its entrypoint is `python -m trade_risk.order_features`,
+        # ml/deploy.sh sets the real image; its entrypoint is `python -m job` (ml/job.py),
         # and each start passes only the arguments.
         image = local.placeholder_image
 
@@ -113,6 +124,22 @@ resource "google_cloud_run_v2_job" "trade_risk" {
         env {
           name  = "ML_MODELS_DIR"
           value = "/mnt/ml/models"
+        }
+
+        # Gemini, for the harshness of measures the model doesn't cover (as the backend's settings).
+        env {
+          name  = "GOOGLE_CLOUD_PROJECT"
+          value = var.project_id
+        }
+
+        env {
+          name  = "GEMINI_PROJECT"
+          value = var.gemini_project
+        }
+
+        env {
+          name  = "GEMINI_MODEL"
+          value = var.gemini_model
         }
 
         env {

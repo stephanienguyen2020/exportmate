@@ -906,8 +906,9 @@ doubted link; a confirmed order always counts), one down when it reaches none:
                "reasons": ["Imports grew 2.2× in a year"], "scoredBy": "model", "modelVersion": "2026-11-28"},
  "ownOrderRow": true, "ordersSoon": 1}
 ```
-Alerts with no score (not scored yet, or a kind the model doesn't cover) are left out, and News
-watch shows the scan's level for them.
+`harshness.scoredBy` is `model` for anti-dumping, anti-subsidy and safeguard measures and `gemini`
+for the other kinds (rated by the Order features job from the same figures). Alerts with no score
+(not scored yet, or no measure) are left out, and News watch shows the scan's level for them.
 
 ### `GET /news-matches/accuracy` (viewer)
 ```json
