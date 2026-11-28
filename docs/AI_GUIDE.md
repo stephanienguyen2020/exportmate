@@ -127,7 +127,7 @@ News watch is at `#/workspace/news`, the first tab of "Rules & news" in the side
 
 **Alerts tab.** Each alert card shows:
 
-- **Severity**: *high* means a likely cost or market-access change within about 90 days for items in stock; *medium* is material but uncertain or later; *low* is worth knowing.
+- **Severity**: *high* means a likely cost or market-access change within about 90 days for items in stock; *medium* is material but uncertain or later; *low* is worth knowing. For an anti-dumping, anti-subsidy or safeguard case (in a company workspace), the level comes from a trained model instead of Gemini: how harsh the case is (how likely it is to halve that country's sales of the product to that market, from past cases and trade figures), one level up when an open order it reaches ships within 90 days, one down when it reaches none of your open orders. A line under the headline says why, e.g. *Medium harshness for Vietnam's HS 441233 into the US (your order's product); 1 open order it reaches ships within 90 days*; hover it for the model's reasons. Other kinds of news keep Gemini's level.
 - **Direction**: *risk*, *opportunity*, or *watch* (vague news, or something to verify).
 - The headline, why it matters, each affected item with the reason (in a company workspace, your goods by name; in the demo, sample SKUs with the stock value exposed), one next step, and a link to the source article.
 

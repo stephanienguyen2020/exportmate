@@ -13,7 +13,7 @@ import { companyAuth } from "../chat/agent-client";
 import { matchCounts, OrderMatches } from "./NewsOrders";
 import { useNewsMatches, type StockItem } from "./news-matches";
 import { SkuChip } from "./SkuChip";
-import type { NewsMatch } from "../../src/api";
+import type { AlertSeverity, NewsMatch } from "../../src/api";
 import { CostWhy } from "../../src/CostWhy";
 import type { Order } from "../../src/data";
 import "./news.css";
@@ -34,6 +34,9 @@ export type Impact = {
   affected: { sku: string; name: string; reason: string; stockValueUsd?: number }[];
   stockValueUsd?: number;
   createdAt: string;
+  // The company's severity from the measure's harshness, when it has been scored; `severity`
+  // is then its level (news-matches.ts).
+  companySeverity?: AlertSeverity;
 };
 type Scan = {
   id: string;
@@ -238,6 +241,11 @@ function ImpactCard({
         </span>
       </div>
       <h3>{impact.headline}</h3>
+      {impact.companySeverity && (
+        <p className="news-severity" title={impact.companySeverity.harshness.reasons.join("\n")}>
+          {impact.companySeverity.reason}
+        </p>
+      )}
       <p>{impact.why}</p>
       <div className="news-skus">
         {skus.map((a) =>
@@ -859,7 +867,14 @@ export default function NewsWatchPage({
     return "running";
   };
   const now = Date.now();
-  const shown = (impacts || []).filter((i) => matches(i, filters, now, matchCounts(byAlert.get(i.id))));
+  // Alerts whose trade measure has been scored take the company's severity from it.
+  const rated = (impacts || [])
+    .map((i) => {
+      const companySeverity = news.severities.get(i.id);
+      return companySeverity ? { ...i, severity: companySeverity.level, companySeverity } : i;
+    })
+    .sort(bySeverity);
+  const shown = rated.filter((i) => matches(i, filters, now, matchCounts(byAlert.get(i.id))));
   const filtered = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   return (
     <>

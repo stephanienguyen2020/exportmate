@@ -65,3 +65,12 @@ def save_order_trade_pair(
 
 def delete_order_trade_pair(db: Session, order_id: uuid.UUID) -> None:
     db.execute(delete(OrderTradePair).where(OrderTradePair.order_id == order_id))
+
+
+def list_order_trade_pairs(
+    db: Session, order_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, OrderTradePair]:
+    if not order_ids:
+        return {}
+    pairs = db.scalars(select(OrderTradePair).where(OrderTradePair.order_id.in_(order_ids)))
+    return {p.order_id: p for p in pairs}

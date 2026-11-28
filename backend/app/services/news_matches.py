@@ -8,6 +8,9 @@ through suppliers' sourcing and the material chain, and from each item the alert
 HS heading, shipping to one of the item's markets). A suggestion is only a guess:
 an editor confirms or rejects it, or links an order that wasn't suggested, and reports and the
 order list only treat confirmed links as fact.
+
+The orders an alert reaches also give its severity for the company (services/alert_severity.py):
+the harshness of the trade measure it reports, up or down by those orders.
 """
 
 import logging
@@ -25,8 +28,11 @@ from app.core.context import CompanyContext
 from app.core.errors import AppError, not_found_error
 from app.database.models import NewsOrderReview, NewsVerdict, Order, User
 from app.database.queries import audit as audit_queries
+from app.database.queries import harshness as harshness_queries
 from app.database.queries import news_reviews as news_queries
 from app.database.queries import orders as order_queries
+from app.database.queries import trade_map as map_queries
+from app.database.queries import trade_risk as trade_risk_queries
 from app.schemas.news import (
     AccuracyByLinkOut,
     AccuracyByWayOut,
@@ -39,6 +45,7 @@ from app.schemas.news import (
     NewsReviewOut,
 )
 from app.services import graph_feedback
+from app.services.alert_severity import ReachedOrder, alert_severity
 from app.services.knowledge_graph import GraphMatch, GraphMentions, GraphPathStep, GraphWalker
 from app.services.news_alerts import fetch_news_alerts
 from app.services.news_goods import list_stock_items
@@ -127,6 +134,11 @@ def _alert_id(alert: dict) -> str:
     return str(alert.get("id") or alert.get("articleId") or "")
 
 
+def _article_id(alert: dict) -> str:
+    """The article the alert is about (harshness is scored per article, for every company)."""
+    return str(alert.get("articleId") or _alert_id(alert).split("~")[0])
+
+
 def build_news_matches(db: Session, ctx: CompanyContext) -> NewsMatchesOut:
     alerts = fetch_news_alerts(ctx)
     if alerts is None:
@@ -143,13 +155,34 @@ def build_news_matches(db: Session, ctx: CompanyContext) -> NewsMatchesOut:
     reviews = {
         (r.impact_id, r.order_id): r for r in news_queries.list_news_reviews(db, ctx.company_id)
     }
+    open_ids = {o.id for o, _ in open_orders}
+    pairs = {
+        order_id: (p.market, p.exporter, p.hs6)
+        for order_id, p in trade_risk_queries.list_order_trade_pairs(db, list(open_ids)).items()
+    }
+    scores: dict[str, list] = {}
+    for row in harshness_queries.list_latest_harshness_scores(
+        db, sorted({_article_id(a) for a in alerts})
+    ):
+        scores.setdefault(row.article_id, []).append(row)
+    names = {c.alpha2: c.name for c in map_queries.list_countries(db)} if scores else {}
     matches: list[NewsOrderMatchOut] = []
+    severities = []
     for alert in alerts:
         impact_id = _alert_id(alert)
         if not impact_id:
             continue
         shown: set[uuid.UUID] = set()
+        reached: dict[uuid.UUID, ReachedOrder] = {}
         for suggestion in suggest_orders(walker, alert, stock, open_orders):
+            review = reviews.get((impact_id, suggestion.order.id))
+            if review is None or review.verdict == NewsVerdict.relevant:
+                reached[suggestion.order.id] = ReachedOrder(
+                    suggestion.order,
+                    pairs.get(suggestion.order.id),
+                    confirmed=review is not None,
+                    doubted=suggestion.doubted,
+                )
             shown.add(suggestion.order.id)
             matches.append(
                 _match_out(
@@ -169,12 +202,21 @@ def build_news_matches(db: Session, ctx: CompanyContext) -> NewsMatchesOut:
             order = orders_by_id.get(order_id)
             if review_impact != impact_id or order_id in shown or order is None:
                 continue
+            if review.verdict == NewsVerdict.relevant and order_id in open_ids:
+                reached[order_id] = ReachedOrder(
+                    order, pairs.get(order_id), confirmed=True, doubted=False
+                )
             matches.append(
                 _match_out(
                     db, impact_id, order, markets[order.id], review.suggested, review.reason, review
                 )
             )
-    return NewsMatchesOut(news_available=True, matches=matches)
+        severity = alert_severity(
+            impact_id, scores.get(_article_id(alert), []), list(reached.values()), today, names
+        )
+        if severity:
+            severities.append(severity)
+    return NewsMatchesOut(news_available=True, matches=matches, severities=severities)
 
 
 def _match_out(

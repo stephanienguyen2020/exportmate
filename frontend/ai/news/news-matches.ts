@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { getProfile, isApiSession } from "../../src/account-store";
-import { api as backend, type NewsMatch, type NewsVerdict } from "../../src/api";
+import { api as backend, type AlertSeverity, type NewsMatch, type NewsVerdict } from "../../src/api";
 import { destinationMarket, initialOrders, readSaved, save, type Order } from "../../src/data";
 
 // Which orders a News watch alert may affect, and people's verdicts. A signed-in company's
@@ -88,6 +88,8 @@ function demoMatches(alerts: Alert[], stock: StockItem[]): NewsMatch[] {
 export function useNewsMatches(alerts: Alert[] | null, loadStock: () => Promise<StockItem[]>) {
   const live = isApiSession();
   const [matches, setMatches] = useState<NewsMatch[] | null>(null);
+  // Company severities by alert (signed in only: the demo has no harshness scores).
+  const [severities, setSeverities] = useState<Map<string, AlertSeverity>>(new Map());
   const [orders, setOrders] = useState<Order[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -96,6 +98,7 @@ export function useNewsMatches(alerts: Alert[] | null, loadStock: () => Promise<
       if (live) {
         const [data, all] = await Promise.all([backend.newsMatches(), backend.orders()]);
         setMatches(data.newsAvailable ? data.matches : []);
+        setSeverities(new Map((data.severities || []).map((s) => [s.impactId, s])));
         setOrders(all);
       } else {
         setMatches(demoMatches(alerts, await loadStock()));
@@ -136,5 +139,5 @@ export function useNewsMatches(alerts: Alert[] | null, loadStock: () => Promise<
     }
     await load();
   };
-  return { matches, orders, error, review, clear };
+  return { matches, severities, orders, error, review, clear };
 }

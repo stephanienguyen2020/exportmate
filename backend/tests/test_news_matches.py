@@ -8,10 +8,11 @@ from conftest import TEST_TODAY, add_member, import_orders, onboard
 from sqlalchemy import select
 
 from app.core import clock
-from app.database.models import AuditEvent, Order, Role
+from app.database.models import AuditEvent, HarshnessScore, Order, Role
 from app.database.session import open_session
 from app.seed_reference_data import seed_reference_data
 from app.services import news_matches as news_service
+from app.services.alert_severity import ReachedOrder, alert_severity
 from app.services.knowledge_graph import GraphWalker, hs_heading
 
 
@@ -169,7 +170,7 @@ def test_unknown_orders_alerts_and_other_companies_are_not_found(client, lan, ne
 def test_news_watch_down(client, lan, news_watch):
     news_watch["alerts"] = None
     response = client.get("/api/v1/news-matches", headers=lan)
-    assert response.json()["data"] == {"newsAvailable": False, "matches": []}
+    assert response.json()["data"] == {"newsAvailable": False, "matches": [], "severities": []}
     assert review(client, lan, "PO-1", "relevant").status_code == 503
 
 
@@ -184,3 +185,76 @@ def test_items_without_an_export_market_match_on_the_heading_alone(lan):
     assert [s.order.external_id for s in found] == ["PO-9"]
     assert found[0].reason == "HS 4403, like Acacia logs named in this alert."
     assert hs_heading("44.1") == ""
+
+
+def add_harshness(article_id: str, rows: list[tuple[str, str, str, str, float]]) -> None:
+    with open_session() as db:
+        for market, exporter, hs6, level, score in rows:
+            db.add(
+                HarshnessScore(
+                    article_id=article_id,
+                    market=market,
+                    exporter=exporter,
+                    hs6=hs6,
+                    level=level,
+                    score=score,
+                    reasons=[
+                        {"text": "Imports grew 2.2× in a year", "feature": "f", "contribution": 0.1}
+                    ],
+                    scored_by="model",
+                    model_version="2026-11-28",
+                )
+            )
+        db.commit()
+
+
+def severities(client, headers) -> dict[str, dict]:
+    response = client.get("/api/v1/news-matches", headers=headers)
+    assert response.status_code == 200, response.text
+    return {s["impactId"]: s for s in response.json()["data"]["severities"]}
+
+
+def test_an_alerts_severity_is_its_harshness_moved_by_the_orders_it_reaches(client, lan):
+    # PO-1 ships plywood (EU, VN, 441233) in 10 days; the case also covers China, harsher.
+    add_harshness(
+        "article-1", [("EU", "VN", "441233", "medium", 0.3), ("EU", "CN", "441231", "high", 0.6)]
+    )
+    severity = severities(client, lan)["article-1"]
+    # Its own order's row (medium), up one: an open order it reaches ships within 90 days.
+    assert severity["level"] == "high"
+    assert severity["harshness"]["exporter"] == "VN" and severity["ownOrderRow"] is True
+    assert severity["ordersSoon"] == 1
+    assert severity["reason"].startswith(
+        "Medium harshness for Vietnam's HS 441233 into the EU (your order's product)"
+    )
+    assert "1 open order it reaches ships within 90 days" in severity["reason"]
+
+    # Rejected: the news reaches none of its open orders, so the case's harshest row, down one.
+    assert review(client, lan, "PO-1", "not_relevant").status_code == 200
+    severity = severities(client, lan)["article-1"]
+    assert (severity["level"], severity["harshness"]["exporter"], severity["ownOrderRow"]) == (
+        "medium",
+        "CN",
+        False,
+    )
+    assert severity["reason"].endswith("it reaches none of your open orders.")
+
+
+def test_an_alert_without_scores_keeps_the_scans_level(client, lan):
+    assert severities(client, lan) == {}
+    add_harshness("article-1", [("EU", "VN", "441233", "no_data", None)])
+    assert severities(client, lan) == {}
+
+
+def test_a_doubted_path_alone_never_raises_the_level():
+    order = Order(ship_date=TEST_TODAY + timedelta(days=5))
+    row = HarshnessScore(
+        market="EU", exporter="VN", hs6="441233", level="medium", score=0.3, reasons=[],
+        scored_by="model", model_version="m",
+    )  # fmt: skip
+    doubted = ReachedOrder(order, ("EU", "VN", "441233"), confirmed=False, doubted=True)
+    severity = alert_severity("a", [row], [doubted], TEST_TODAY, {"VN": "Vietnam"})
+    assert severity.level == "medium" and severity.orders_soon == 0
+    assert "only through a link people often reject" in severity.reason
+    confirmed = ReachedOrder(order, ("EU", "VN", "441233"), confirmed=True, doubted=True)
+    assert alert_severity("a", [row], [confirmed], TEST_TODAY, {}).level == "high"

@@ -120,12 +120,19 @@ the measure and the company's goods together, in one answer, for each company it
 - Each kind moves from Gemini to the model only after the model beats Gemini on it (see "How we
   test it"). Until then nothing changes for that kind.
 
-**The company rule (first version, to tune):**
-- Start from harshness (low, medium, high).
-- Up one level if the walk reaches open orders shipping within 90 days.
+**The company rule (first version, to tune; built: `backend/app/services/alert_severity.py`, served
+with `GET /news-matches` as `severities`, shown on the News watch card):**
+- Start from harshness (low, medium, high): the row for one of the company's own open orders the
+  alert reaches (its market, exporting country and HS 6, from `order_trade_pairs`), else the case's
+  harshest row.
+- Up one level if the walk reaches open orders shipping within 90 days (orders a person rejected
+  don't count; confirmed ones do).
 - Down one level if the walk reaches no open orders, only goods from the profile.
-- Never up when the only path uses a doubted link (people rejected it before).
+- Never up when the only path uses a doubted link (people rejected it before), unless a person
+  confirmed the order.
 - No match at all: no alert for that company, as today.
+- No harshness score yet (still being scored, or a kind the model doesn't cover): the scan's
+  Gemini level stays.
 
 ## The model
 

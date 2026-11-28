@@ -892,6 +892,26 @@ export type NewsMatch = {
   /** How the knowledge graph reached the order; absent in the demo, empty for a linked order. */
   path?: NewsPathStep[];
 };
+/** An alert's severity for the company (GET /news-matches `severities`): the harshness of the trade
+ * measure the article reports, moved by the company's open orders it reaches. Absent for alerts whose
+ * measure has no score yet: News watch shows the scan's level. */
+export type AlertSeverity = {
+  impactId: string;
+  level: "high" | "medium" | "low";
+  reason: string;
+  harshness: {
+    market: string;
+    exporter: string;
+    hs6: string;
+    level: "high" | "medium" | "low";
+    score: number | null;
+    reasons: string[];
+    scoredBy: string;
+    modelVersion: string;
+  };
+  ownOrderRow: boolean;
+  ordersSoon: number;
+};
 export type Role = "owner" | "editor" | "viewer";
 // GET /company/members: everyone in the company. Owners change roles and remove people.
 export type Member = {
@@ -1555,7 +1575,7 @@ export const api = {
       body: JSON.stringify({ note }),
     }).then((r) => r.data),
   newsMatches: (signal?: AbortSignal) =>
-    request<{ newsAvailable: boolean; matches: NewsMatch[] }>("/news-matches", {
+    request<{ newsAvailable: boolean; matches: NewsMatch[]; severities: AlertSeverity[] }>("/news-matches", {
       signal,
     }).then((r) => r.data),
   reviewNewsMatch: (
