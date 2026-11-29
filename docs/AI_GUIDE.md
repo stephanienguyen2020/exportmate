@@ -33,7 +33,7 @@ Alerts and answers are AI assessments, not legal advice. Legal and regulatory co
 | Your company (signed in) | Which certifications do we hold? | `get_company_profile` |
 | Your orders | Why does PO-2291 need action? | `query_orders` |
 | What if an order changed (signed in) | What if PO-2291 went to the UK? | `compare_order` |
-| Options for an order with a gap (signed in) | PO-2291 can't get its missing documents before it ships. What are my options? | `query_orders`, `get_playbook`, `compare_order` (a later ship date, another market), `get_trade_risk`: each option side by side, one recommended, and the steps to prepare it |
+| Options for an order with a gap (signed in) | PO-2291 can't get its missing documents before it ships. What are my options? | `query_orders`, `get_playbook`, `compare_order` (a later ship date), `query_graph` (other suppliers of the material), `get_trade_risk`: get the documents in time, ship later, or another supplier as a lead to check (the buyer and market stay), one recommended, and the steps to prepare it |
 | Rules changing soon (signed in) | Are any rules changing soon in the markets I ship to? | `upcoming_changes` |
 | Advice under your own rules | Should we ship PO-2291 this week? | `query_orders`, `get_playbook` |
 | Connections and what-ifs (signed in) | Which of our orders depend on acacia from Vietnam? What if Vietnam restricts acacia log exports? | `query_graph`: each order with the supplier, what it buys and from where, and each step of the material chain, every step citing its official text |

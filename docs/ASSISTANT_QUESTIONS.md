@@ -48,7 +48,7 @@ missing documents. With your own company, use your own order IDs and suppliers.
 - What if PO-2291 went to Japan instead?
 - What if PO-2291 shipped a month later?
 - PO-2291 can't get its missing documents before it ships. What are my options? (it compares
-  waiting, shipping later and another market, and recommends one)
+  getting the documents in time, shipping later and another supplier, and recommends one)
 
 ## Playbook
 
