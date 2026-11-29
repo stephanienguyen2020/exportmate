@@ -154,7 +154,12 @@ Comtrade**). They give the number and the reasons; Gemini never makes up the num
    its harshness once for every company; a rule turns that and each company's open orders into the
    alert's low, medium or high, with its reason.
 
-📖 Design and results: [`ml/docs/`](ml/docs/) (trade defence risk and harshness).
+📖 Each model's design and test results:
+
+| Model | Design | Results |
+|---|---|---|
+| Trade defence risk | [`TRADE_DEFENCE_RISK_MODEL.md`](ml/docs/TRADE_DEFENCE_RISK_MODEL.md) | [`TRADE_DEFENCE_RISK_RESULTS.md`](ml/docs/TRADE_DEFENCE_RISK_RESULTS.md) |
+| Severity (harshness) | [`HARSHNESS_MODEL.md`](ml/docs/HARSHNESS_MODEL.md) | [`HARSHNESS_RESULTS.md`](ml/docs/HARSHNESS_RESULTS.md) (the final model and live checks first) |
 
 ---
 

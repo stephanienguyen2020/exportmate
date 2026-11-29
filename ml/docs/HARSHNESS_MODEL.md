@@ -213,7 +213,9 @@ partly give the answer away (a margin is only reported when dumping was found).
 ### Which model
 
 What won for trade risk: LightGBM, XGBoost and CatBoost, their log-odds averaged. Settings sized for
-a few thousand rows (`PARAMS` in `harshness.py`).
+a few thousand rows (`PARAMS` in `harshness/train.py`). The model the app uses, its levels and how it
+did on cases it never saw: [`HARSHNESS_RESULTS.md`](HARSHNESS_RESULTS.md) ("Final model", "Live
+checks").
 
 ## Data sources
 
