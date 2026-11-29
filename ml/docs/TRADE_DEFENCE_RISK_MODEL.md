@@ -6,7 +6,10 @@ it: [`ml/README.md`](../README.md).
 
 Target architecture (the finished system):
 
-![Trade defence risk model architecture by flow](trade-defence-risk-architecture.png)
+![Trade defence risk and severity architecture by flow](trade-defence-risk-architecture.png)
+
+Both models in one picture: the trade risk model (orders, what-ifs, the assistant) and the harshness
+model (News watch's severity, [`HARSHNESS_MODEL.md`](HARSHNESS_MODEL.md)).
 
 ## The use case
 

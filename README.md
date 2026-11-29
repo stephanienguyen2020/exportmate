@@ -127,6 +127,8 @@ Two models trained on official records of past trade defence cases (World Bank T
 remedies data, the EU's case list) and world trade figures (**CEPII BACI**, recent months from **UN
 Comtrade**). They give the number and the reasons; Gemini never makes up the number.
 
+![Trade defence risk and severity architecture by flow](ml/docs/trade-defence-risk-architecture.png)
+
 **Trade defence risk: will a case come?**
 
 1. **What it reads:** for one market, one exporting country and one product (HS 6 digits), last year's

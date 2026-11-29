@@ -5,6 +5,12 @@ case will hurt trade in that product from that country to that market. What each
 [`HARSHNESS_RESULTS.md`](HARSHNESS_RESULTS.md). It borrows data and code from the trade defence risk
 model ([`TRADE_DEFENCE_RISK_MODEL.md`](TRADE_DEFENCE_RISK_MODEL.md)).
 
+Target architecture (the finished system), shared with the trade risk model: the news scan saves each
+article's measure, the Order features job scores its harshness (Gemini rates the kinds the model doesn't
+cover), and the News watch API applies the company rule.
+
+![Trade defence risk and severity architecture by flow](trade-defence-risk-architecture.png)
+
 ## In one paragraph
 
 An article reports a measure (for example "US opens an anti-dumping case on plywood from Vietnam").
@@ -309,7 +315,7 @@ Drop:
   job loads the newest. In production `ml/upload.sh` sends them to the bucket the job mounts; in the
   target design, Vertex AI Model Registry holds them and an endpoint loads them.
 - **Target (diagram):** the Order features job calls two Vertex AI endpoints, trade risk and
-  harshness (`docs/architecture/trade-defence-risk-architecture.excalidraw`, with the news part).
+  harshness (the diagram above; edit `docs/architecture/trade_defence_risk_architecture.py`).
 
 ## Decided
 
