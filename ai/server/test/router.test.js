@@ -54,6 +54,12 @@ test("pasted text and long questions go to the analyst", () => {
   assert.equal(ask("x".repeat(301)).tier, "complex");
 });
 
+test("questions about an order's options go to the analyst", () => {
+  assert.deepEqual(ask("PO-2291 can't get its missing documents before it ships. What are my options?").reasons, ["judgement"]);
+  assert.deepEqual(ask("Do we have any solutions to alleviate this?").reasons, ["judgement"]);
+  assert.equal(ask("Có những lựa chọn nào cho PO-2291?").tier, "complex");
+});
+
 test("a forced tier wins", () => {
   assert.deepEqual(routeQuestion([{ role: "user", text: "Compare PLY-101 and PLY-102" }], { force: "simple" }), { tier: "simple", reasons: ["forced"] });
 });
