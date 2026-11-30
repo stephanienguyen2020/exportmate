@@ -139,8 +139,12 @@ def _article_id(alert: dict) -> str:
     return str(alert.get("articleId") or _alert_id(alert).split("~")[0])
 
 
-def build_news_matches(db: Session, ctx: CompanyContext) -> NewsMatchesOut:
-    alerts = fetch_news_alerts(ctx)
+def build_news_matches(
+    db: Session, ctx: CompanyContext, alerts: list[dict] | None = None
+) -> NewsMatchesOut:
+    """The orders each alert may affect and each alert's severity for the company. `alerts`: the
+    caller's alerts when already read (the company report), else read from News watch."""
+    alerts = fetch_news_alerts(ctx) if alerts is None else alerts
     if alerts is None:
         return NewsMatchesOut(news_available=False, matches=[])
     stock = {str(i.get("sku")): i for i in list_stock_items(db, ctx)}
