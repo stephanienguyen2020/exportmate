@@ -74,6 +74,8 @@ Ask the second right after the first; it only makes sense with it.
 - Which of my open orders ship to the EU? → What are they worth in total?
 - Which of my orders are missing documents? → Why is the first one missing them?
 - Which of my orders go to Japan? → Which of them ships first, and when?
+- Is there any news about a trade measure on my goods? → How serious is that for us? (the company's
+  severity: how harsh the measure is for its own product, moved by its orders shipping soon)
 
 ## How to use ExportMate
 

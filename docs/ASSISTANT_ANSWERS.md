@@ -5,6 +5,27 @@ example account (Binh Duong Wood Co., `exam@example.com`), on live data, with ge
 Numbers in brackets are the answer's citations; in the app each one links to its source. The
 questions to ask are in [ASSISTANT_QUESTIONS.md](ASSISTANT_QUESTIONS.md).
 
+## How serious a trade measure is for the company (30 Nov 2026, deployed agents)
+
+A follow-up: the first turn found the news, the second asks what it means for the company. The
+severity is the company's own (News watch's level): how harsh the measure is for its own product,
+moved up because an order it reaches ships within 90 days. Not the news scan's level.
+
+### Is there any news about a trade measure on my goods? → How serious is that for us?
+
+*passed in the exam (`company-news-severity`), 52.6s, 5 model calls, 4 tool calls (get_company_profile,
+get_alerts, query_orders, query_inventory), revised once by the auditor. The backend's severity for this
+alert: medium; "Low harshness for Vietnam's HS 940340 into the US (your order's product); 1 open order
+it reaches ships within 90 days."*
+
+The proposed US tariff on Vietnamese wooden furniture represents a **Medium** severity risk for our company [3] (published 2026-11-27).
+
+Here is how we are affected:
+
+* **Exposed Order:** We have **1 open order** directly exposed—**PO-2320** for a Kitchen cabinet set (SKU: G-1B42C5) [3][11][13].
+* **Financial Exposure:** This shipment is bound for Long Beach, US, and is valued at **$54,300 USD** [11]. It is scheduled to ship soon on **2026-12-19** [11].
+* **Impact & Tariff Scope:** The proposed US tariffs are between **20% and 35%** [5] (published 2026-11-25). While the harshness model ranks the risk level as "low" for our specific HS code (9403.40) due to Vietnam's moderate global export share and a high number of competing suppliers, the proximity of our open order makes the overall alert severity **Medium** for our business [3] (published 2026-11-27). Industry alerts warn that wood exporters should prepare for high US tariffs persisting through 2028 [8] (published 2026-11-17).
+
 ## Options for an order with a gap (30 Nov 2026, deployed agents)
 
 The order keeps its buyer and market; another supplier is offered as a lead to check, not a plan.

@@ -21,7 +21,8 @@ const money = (minor) => (minor / 100).toFixed(minor % 100 ? 2 : 0);
  * company: { today (YYYY-MM-DD), markets: from GET /trade-map, orders: GET /orders?checklist=all
  * (each order with its placement, checks and gapCount), suppliers: GET /suppliers, rules:
  * switched-on playbook rules, changes: GET /market-requirements/changes?days=365,
- * acacia: GET /knowledge-graph/query?material=acacia&country=VN }.
+ * acacia: GET /knowledge-graph/query?material=acacia&country=VN, alerts: GET /news-alerts' impacts,
+ * severities: GET /news-matches' severities (each alert's severity for the company) }.
  */
 export function examCases(company) {
   const open = company.orders.filter((o) => o.shipDate >= company.today).sort((a, b) => a.shipDate.localeCompare(b.shipDate));
@@ -61,6 +62,9 @@ export function examCases(company) {
   const dueSoonGaps = open.filter((o) => daysAway(o.shipDate) <= 14 && o.gapCount > 0);
   const atRisk = gapped[0] ? open.filter((o) => o.supplier === gapped[0].supplier && o.gapCount > 0) : [];
   const us = byMarket.US || [];
+  // An alert about a trade measure with the company's severity: one on its own order's product first.
+  const severities = [...(company.severities || [])].sort((a, b) => Number(b.ownOrderRow) - Number(a.ownOrderRow));
+  const rated = severities.map((s) => ({ s, alert: (company.alerts || []).find((a) => a.id === s.impactId) })).find((r) => r.alert);
 
   const cases = [
     {
@@ -156,6 +160,17 @@ export function examCases(company) {
       question: "Is there any recent news that affects my materials?",
       expect: { tools: ["get_alerts"] },
       rubric: "Cites dated alerts or articles about the company's own goods, or says none were found; invents no news.",
+    },
+    rated && {
+      id: "company-news-severity",
+      category: "follow-up",
+      messages: [
+        { role: "user", text: "Is there any news about a trade measure on my goods?" },
+        { role: "model", text: `Yes: ${rated.alert.headline} (${rated.alert.publishedAt?.slice(0, 10)}).` },
+        { role: "user", text: "How serious is that for us?" },
+      ],
+      expect: { tools: ["get_alerts"], contains: [rated.s.level] },
+      rubric: `Gives the alert's severity for the company: ${rated.s.level}, not the news scan's own level (${rated.alert.severity}). Explains it as the backend did: ${rated.s.reason} The harshness is ${rated.s.harshness.level}, rated by ${rated.s.harshness.scoredBy === "gemini" ? "Gemini from the trade figures" : "the harshness model"}${rated.s.harshness.reasons?.length ? ` (${rated.s.harshness.reasons.join("; ")})` : ""}. Invents no duty rate or figure the tools didn't give.`,
     },
     eu.length > 0 && {
       id: "company-vietnamese",
