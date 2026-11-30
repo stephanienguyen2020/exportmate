@@ -31,6 +31,47 @@ How to read the numbers:
   duty is imposed is a government decision the trade figures don't show.
 - **More trade features now add little.** The next big gain would come from scoring cases again at
   the preliminary duty (open question 2, option B in the design), whose size says a lot.
+- **In the app since 28 Nov 2026:** model `2026-11-28` scores the anti-dumping, anti-subsidy and
+  safeguard measures the news scan finds, and Gemini rates the other kinds (see "Live checks").
+
+## Final model (28 Nov 2026)
+
+The model the app scores with: `python -m harshness.train final`, saved as `models/harshness/2026-11-28/`
+(`report.json`; also in the bucket `gs://exportmate-ml-dev/models/harshness/2026-11-28/`).
+
+- **Label:** imports fell to half or less against the rest of the market within 2 years.
+- **Features:** all of them (the third try's); the default settings (tuning didn't help on the test
+  years).
+- **Trained on** every labelled case: 9,360 rows, 2,418 cases opened 2014-2022.
+- **Levels** come from the walk-forward scores of 2018-2022 (each year scored by a model trained only
+  on the years before it): the top quarter is high, the bottom quarter low.
+
+| Level | Score from | Cases (2018-2022) | Imports fell after |
+|---|---|---|---|
+| High | 0.49 | 459 | **57%** |
+| Medium | 0.21 | 763 | 34% |
+| Low | below 0.21 | 461 | **19%** |
+
+Walk-forward, each case counted once: AUC 0.69, average precision 0.55 against a base rate of 0.36
+(all five test years scored together; the third try's 0.70 and 0.57 are the averages of the yearly
+scores).
+
+What it shows: imports fell three times as often after a "high" case as after a "low" one, so the
+levels mean something on cases no model saw.
+
+## Live checks (28 Nov 2026)
+
+After deploying (Cloud Run job `exportmate-order-features`, Cloud SQL):
+
+| What | Result |
+|---|---|
+| A test measure, US anti-dumping on Vietnamese plywood (HS 441231) | **medium (0.25)**, from Comtrade's latest 12 months (Sep 2025 to Aug 2026); reasons "76% of past cases against Vietnam ended in a duty", "The US opened a case against Vietnam on it last year" |
+| The first real news scan | 35 articles assessed, **5 trade measures** saved (three EU wood rules, a US tariff on Vietnamese furniture, a Canadian anti-dumping duty on Chinese decorative plywood); the job started for the anti-dumping one |
+| The Canadian anti-dumping duty on Chinese plywood (HS 4412) | 5 rows, Canada's top plywood codes from China: **4 low, 1 medium** (HS 441239, 0.25); 3 from Comtrade, 2 from BACI |
+| A test measure, US tariff on Vietnamese wooden furniture (HS 940360), rated by Gemini | **low (0.28)**, from Comtrade; reason "Imports from Vietnam are already declining, there are many alternative suppliers in the US market, and the measure is at a preliminary stage." |
+
+Test measures were deleted after each check; the real scan's measures and scores stay. Gemini's
+reasons quoted no money (the code drops any that do).
 
 ## Gemini given the figures and rules (27 Nov 2026)
 
