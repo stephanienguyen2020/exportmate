@@ -83,8 +83,12 @@ checked for form only there: the scan job has no database, so whether a code exi
 441231 and US, CN, 441231. If the article names only a heading (4412, plywood), code takes the HS 6
 codes under it that the market really imports from that origin (from BACI), so each row has trade
 figures (the 5 codes it imports most from the named origins). A cap of 20 rows per article keeps a
-vague article from making hundreds. A safeguard names no origin, so it gives a row for each of the
-market's 10 biggest suppliers of the product. Built: `ml/harshness/scoring.py`. As with orders'
+vague article from making hundreds. A safeguard (or any measure on every country) names no origin, so
+it gives a row for each of the market's 10 biggest suppliers of the product, and first a row for each
+pair companies' orders ship there under that HS code (`order_trade_pairs`), so the cap never drops a
+company's own row: an EU rule on every country (4412) scores (EU, VN, 441233) for PO-2291 even though
+Vietnam isn't among the EU's 10 biggest suppliers of it. Built: `ml/harshness/scoring.py`
+(`measure_rows`). As with orders'
 pairs, the job is only told to look: the scan saves each new article's measure in Postgres
 (`trade_measures`) and starts the job with `--unscored-measures`, which scores the measures with no
 score yet. Each row's features come from the functions that built the training

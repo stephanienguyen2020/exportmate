@@ -64,3 +64,17 @@ def test_the_market_shape_of_a_case():
     # A safeguard names everyone: no rest of the market.
     assert market_shape(flows, {"ALL"}, "VNM")[0] == 1.0
     assert all(math.isnan(x) for x in market_shape({}, {"VNM"}, "VNM"))
+
+
+def test_a_measure_on_every_country_also_scores_the_companies_own_orders_first():
+    # Vietnam isn't among the biggest suppliers of 441233, but a company ships it to the US.
+    ordered = {"US": [("VN", "441299"), ("VN", "940360"), ("MY", "441294")]}
+    rows, _ = measure_rows(measure(kind="other", origins=(), product_hs=("4412",)), COUNTRIES, lambda market: US_IMPORTS,
+                           lambda market: ordered.get(market, []))
+    pairs = [r.pair for r in rows]
+    # Orders' pairs under the measure's HS come first (940360 is another product), then the biggest suppliers.
+    assert pairs[:2] == [Pair("US", "VN", "441299"), Pair("US", "MY", "441294")]
+    assert Pair("US", "CN", "441231") in pairs
+    # A measure naming its origins is scored for them only.
+    named, _ = measure_rows(measure(product_hs=("4412",)), COUNTRIES, lambda market: US_IMPORTS, lambda market: ordered["US"])
+    assert Pair("US", "VN", "441299") not in [r.pair for r in named]

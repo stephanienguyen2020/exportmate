@@ -5,7 +5,8 @@ measures with no score yet, as `--unscored-pairs` does the orders' pairs (`trade
 1. The measure becomes rows, one per market x origin x HS 6 (MAX_ROWS at most): a 4-digit HS code becomes
    the 6-digit codes under it that the market imports most from the named origins (BACI's latest year),
    and a measure on every country (a safeguard) is scored for the market's SAFEGUARD_TOP_ORIGINS biggest
-   suppliers of the product, as in training.
+   suppliers of the product, as in training, and first for every company's own orders under it (their
+   pairs in `order_trade_pairs`), so each company's alert finds its own row.
 2. Each row gets the harshness model's features with the code that built its training rows
    (`harshness/train.py`): the trade risk features of the pair (the Order features job's figures: Comtrade's
    latest 12 months, else BACI's latest year), the case's history up to today, the market's shape and
@@ -100,9 +101,10 @@ def market_supplies(market: str) -> pd.DataFrame:
     return rows[["exporter", "hs6", "value_usd"]]
 
 
-def measure_rows(measure: Measure, countries: Countries, supplies) -> tuple[list[Row], list[str]]:
+def measure_rows(measure: Measure, countries: Countries, supplies, ordered=lambda market: []) -> tuple[list[Row], list[str]]:
     """The rows to score, and what was left out and why. `supplies(model_market)` gives a market's imports
-    (market_supplies)."""
+    (market_supplies); `ordered(market)` the (exporter, HS 6) pairs companies' orders ship to that market
+    (order_pairs), added first for a measure on every country so the row limit never drops them."""
     rows: list[Row] = []
     origins = [countries.iso3_of.get(o) for o in measure.origins]
     skipped = [f"unknown origin {o}" for o, iso3 in zip(measure.origins, origins) if not iso3]
@@ -114,6 +116,11 @@ def measure_rows(measure: Measure, countries: Countries, supplies) -> tuple[list
             skipped.append(f"unknown market {code}")
             continue
         supply = supplies(market)
+        if not origins:
+            for exporter2, hs6 in ordered(app):
+                exporter = countries.iso3_of.get(exporter2)
+                if exporter and exporter != market and any(hs6.startswith(hs) for hs in measure.product_hs):
+                    rows.append(Row(Pair(app, exporter2, hs6), market, exporter))
         for hs in measure.product_hs:
             if len(hs) == 6:
                 codes = [hs]
@@ -162,7 +169,7 @@ class HarshnessScorer:
         # The case kind the features are built as: a measure on named origins is like an anti-dumping
         # case, one on every country like a safeguard.
         kind = MODEL_KINDS.get(measure.kind) or ("AD" if measure.origins else "SG")
-        rows, skipped = measure_rows(measure, self.pairs.countries, self.supply)
+        rows, skipped = measure_rows(measure, self.pairs.countries, self.supply, lambda market: order_pairs(db, market))
         if skipped:
             print(f"{measure.article_id}: left out {'; '.join(skipped)}")
         today = self.pairs.today
@@ -257,6 +264,12 @@ class HarshnessScorer:
 
     def no_data(self, note: str, model_hs6: str | None = None) -> dict:
         return {"level": "no_data", "note": note, "model_version": self.model.version, "model_hs6": model_hs6}
+
+
+def order_pairs(db: psycopg.Connection, market: str) -> list[tuple[str, str]]:
+    """The (exporter, HS 6) pairs companies' orders ship to `market` (order_trade_pairs, the backend's)."""
+    return [tuple(row) for row in db.execute(
+        "SELECT DISTINCT exporter, hs6 FROM order_trade_pairs WHERE market = %s ORDER BY 1, 2", (market,)).fetchall()]
 
 
 MEASURE_COLUMNS = "article_id, kind, stage, markets, origins, product_hs, product"
