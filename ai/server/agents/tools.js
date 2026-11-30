@@ -64,6 +64,8 @@ export function workspaceReaders(backend, demo) {
       },
       changes: async (days) => read(`/api/v1/market-requirements/changes${days ? `?days=${days}` : ""}`, "rule changes"),
       tradeRisk: async (args) => read(tradeRiskPath(args), "trade risk"),
+      // Each alert's severity for the company, from its trade measure's harshness (GET /news-matches).
+      newsSeverities: async () => (await read("/api/v1/news-matches", "News watch severities")).severities || [],
     };
   }
   // The browser demo has no backend, so no knowledge graph to walk and no trade risk scores.
@@ -74,7 +76,22 @@ export function workspaceReaders(backend, demo) {
     whatIf: null,
     changes: null,
     tradeRisk: null,
+    newsSeverities: null,
   };
+}
+
+/**
+ * Alerts with the backend's severity for the company attached as it comes (GET /news-matches'
+ * `severities`, worked out by the backend's company rule): an alert that has one takes its level as
+ * `severity` and carries it whole as `companySeverity` (level, reason, the harshness row behind it);
+ * the others keep the scan's level. Nothing is worked out here.
+ */
+export function withCompanySeverity(alerts, severities) {
+  const byId = new Map((severities || []).map((s) => [s.impactId, s]));
+  return alerts.map((a) => {
+    const companySeverity = byId.get(a.id);
+    return companySeverity ? { ...a, severity: companySeverity.level, companySeverity } : a;
+  });
 }
 
 // query_graph's arguments as the backend's query string (each list parameter repeated).
@@ -315,10 +332,13 @@ export const REGISTRY = {
 
   get_alerts: {
     scope: "public",
+    // A company's severities are read live (harshness scores and people's order verdicts), outside the
+    // answer cache's data fingerprint.
+    live: true,
     declaration: {
       name: "get_alerts",
       description:
-        "News-impact alerts from the daily AI news scans, most severe first. By default it returns open alerts from every scan so far; set latestScanOnly for the most recent scan only. Each alert includes its headline, severity, direction, why it matters, every affected item by SKU (name, reason, markets, and what the item has of stock value, material origin, whether its origin is traced and the orders it comes from), the total stock value exposed when items have values, the next step and the source article with its age in days. Also returns the exposure across all matching alerts: the distinct affected SKUs, each counted once, and their combined stock value when they have one. In a company workspace the alerts are about the company's own goods. Filters combine with AND.",
+        "News-impact alerts from the daily AI news scans, most severe first. By default it returns open alerts from every scan so far; set latestScanOnly for the most recent scan only. Each alert includes its headline, severity (in a company workspace, for an alert about a trade measure: the company's own severity, from how harsh the measure is for that market, origin and product and the open orders it reaches, with companySeverity giving its reason and the harshness behind it, rated by the harshness model or by Gemini; otherwise the news scan's), direction, why it matters, every affected item by SKU (name, reason, markets, and what the item has of stock value, material origin, whether its origin is traced and the orders it comes from), the total stock value exposed when items have values, the next step and the source article with its age in days. Also returns the exposure across all matching alerts: the distinct affected SKUs, each counted once, and their combined stock value when they have one. In a company workspace the alerts are about the company's own goods. Filters combine with AND.",
       parameters: {
         type: Type.OBJECT,
         properties: {
@@ -343,13 +363,15 @@ export const REGISTRY = {
     },
     async run(args, ctx) {
       const { refs, access } = ctx;
-      const [stored, items, latest, srcs] = await Promise.all([
+      const [stored, items, latest, srcs, severities] = await Promise.all([
         cached("impacts", () => list(impacts)),
         stockOf(ctx),
         args.latestScanOnly ? lastDoneScan() : null,
         cached("sources", () => list(sources)),
+        // A company's severities; alerts still answer with the scan's level if they can't be read.
+        ctx.newsSeverities ? ctx.newsSeverities().catch(() => null) : null,
       ]);
-      const all = visibleItems(stored, srcs, access);
+      const all = withCompanySeverity(visibleItems(stored, srcs, access), severities);
       const guard = createGuard();
       const bySku = new Map(items.map((i) => [i.sku, i]));
       const skus = (args.skus || []).map((k) => k.toUpperCase());
@@ -391,6 +413,7 @@ export const REGISTRY = {
           ref: citeAlert(refs, { ...a, headline }),
           id: a.id,
           severity: a.severity,
+          companySeverity: a.companySeverity,
           direction: a.direction,
           headline,
           why: guard.clean(a.why, `alert ${a.id}`),

@@ -41,6 +41,7 @@ from app.database.queries import regulations as regulation_queries
 from app.database.queries import reports as report_queries
 from app.database.queries import trade_map as map_queries
 from app.schemas.analysis import ReportContentOut as AnalysisContent
+from app.schemas.news import AlertSeverityOut
 from app.schemas.orders import OrderOut
 from app.schemas.reports import (
     ReportContent,
@@ -55,6 +56,7 @@ from app.schemas.reports import (
 from app.schemas.trade_map import OrderListItemOut, RequirementSourceOut
 from app.services import trade_map as trade_map_service
 from app.services.news_alerts import fetch_news_alerts
+from app.services.news_matches import build_news_matches
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 FONT = "NotoSans"
@@ -439,13 +441,18 @@ def _news_section(
     since: date,
     facts: _CompanyFacts,
     confirmed: dict[str, list[str]] | None = None,
+    severities: dict[str, AlertSeverityOut] | None = None,
 ) -> ReportSection:
-    """`confirmed`: alert ID → the orders a person confirmed it affects in News watch."""
+    """`confirmed`: alert ID → the orders a person confirmed it affects in News watch.
+    `severities`: alert ID → its severity for the company (from the trade measure's harshness, as
+    News watch shows it); other alerts keep the scan's level."""
     rows = []
     if alerts is not None:
         recent = []
         for alert in alerts:
-            severity = alert.get("severity")
+            alert_id = str(alert.get("id") or alert.get("articleId") or "")
+            company = (severities or {}).get(alert_id)
+            severity = company.level if company else alert.get("severity")
             when = str(alert.get("publishedAt") or alert.get("createdAt") or "")[:10]
             if severity not in ("high", "medium") or alert.get("status") == "dismissed":
                 continue
@@ -454,9 +461,18 @@ def _news_section(
             except ValueError:
                 continue
             if published >= since:
-                recent.append((severity != "high", -published.toordinal(), published, alert))
+                recent.append(
+                    (
+                        severity != "high",
+                        -published.toordinal(),
+                        published,
+                        alert,
+                        severity,
+                        company,
+                    )
+                )
         recent.sort(key=lambda r: r[:2])
-        for _, _, published, alert in recent[:NEWS_LIMIT]:
+        for _, _, published, alert, severity, company in recent[:NEWS_LIMIT]:
             affected = alert.get("affected") if isinstance(alert.get("affected"), list) else []
             names = [str(a.get("name") or a.get("sku")) for a in affected if isinstance(a, dict)]
             stock = alert.get("stockValueUsd")
@@ -465,6 +481,9 @@ def _news_section(
                 stock_text += f" · USD {stock:,.0f} in stock"
             alert_id = str(alert.get("id") or alert.get("articleId") or "")
             orders = (confirmed or {}).get(alert_id, [])
+            why = str(alert.get("why") or alert.get("action") or "")
+            if company:
+                why = f"{company.reason}\n{why}"
             if orders:
                 stock_text += f"\nConfirmed for orders {join_limited(orders, 5)}"
             # A last line holding only a URL becomes a link in the PDF (see cell_link).
@@ -477,12 +496,12 @@ def _news_section(
                     cells=[
                         format_day(published),
                         str(alert.get("headline") or alert.get("title") or "")[:500],
-                        str(alert.get("severity")).capitalize(),
-                        str(alert.get("why") or alert.get("action") or "")[:1500],
+                        str(severity).capitalize(),
+                        why[:1500],
                         stock_text,
                         source[:2000],
                     ],
-                    tone="gap" if alert.get("severity") == "high" else "warn",
+                    tone="gap" if severity == "high" else "warn",
                 )
             )
         facts.alerts = len(rows)
@@ -495,7 +514,8 @@ def _news_section(
         heading="News alerts",
         note="High and medium alerts from News watch in this window. An AI model matches each "
         "article to your goods (what About company names and your orders ship); orders are named only "
-        "where someone in your company confirmed in News watch that the alert affects them.",
+        "where someone in your company confirmed in News watch that the alert affects them. For a "
+        "trade measure, the severity is its harshness for your orders, as News watch shows it.",
         empty="News watch could not be reached when this report was generated."
         if alerts is None
         else "No high or medium alert in this window.",
@@ -522,11 +542,18 @@ def build_company_report_content(db: Session, ctx: CompanyContext, days: int) ->
     facts = _CompanyFacts(open_orders=len(open_orders))
 
     changes = _change_section(db, ctx, open_orders, today, until, citations, facts)
+    alerts = fetch_news_alerts(ctx)
+    severities = (
+        {s.impact_id: s for s in build_news_matches(db, ctx, alerts).severities}
+        if alerts is not None
+        else {}
+    )
     news = _news_section(
-        fetch_news_alerts(ctx),
+        alerts,
         since,
         facts,
         news_queries.list_confirmed_news_by_impact(db, ctx.company_id),
+        severities,
     )
 
     # Floods near the company's suppliers and sites.

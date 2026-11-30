@@ -129,7 +129,8 @@ the measure and the company's goods together, in one answer, for each company it
   test it"). Until then nothing changes for that kind.
 
 **The company rule (first version, to tune; built: `backend/app/services/alert_severity.py`, served
-with `GET /news-matches` as `severities`, shown on the News watch card):**
+with `GET /news-matches` as `severities`; News watch's card, the company report's News alerts and the
+assistant's `get_alerts` all use it):**
 - Start from harshness (low, medium, high): the row for one of the company's own open orders the
   alert reaches (its market, exporting country and HS 6, from `order_trade_pairs`), else the case's
   harshest row.

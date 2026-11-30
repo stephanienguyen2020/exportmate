@@ -25,7 +25,7 @@ Alerts and answers are AI assessments, not legal advice. Legal and regulatory co
 | Kind of question | Example | What the assistant uses |
 | --- | --- | --- |
 | Stock | Which stock items have no origin trace on file? | `query_inventory` |
-| News alerts | What did the latest news scan flag? | `get_alerts`, `get_scan_status` |
+| News alerts | What did the latest news scan flag? How serious is that for us? | `get_alerts`, `get_scan_status` |
 | Exposure to a topic | How much stock is exposed to US anti-dumping cases? | `get_alerts`, `query_inventory`, `search_knowledge` |
 | News and background | What is happening with EUDR? | `search_knowledge` |
 | Scan and sources | When did the scan last run? Did any source fail? | `get_scan_status` |
@@ -202,7 +202,7 @@ The assistant's instructions are a list of rules in `policy.js`. Each rule names
 | --- | --- | --- |
 | `search_knowledge` | The knowledge base on RAG Engine: news articles, alerts, stock items, sources and help guides | Always |
 | `query_inventory` | The workspace's stock with exact filters (SKU, category, market, HS code, material, material origin, supplier, certification, origin traced), plus the count and, for the sample stock, the total value. In a company workspace it is the company's own goods, with their orders. Its categories and markets are the stock's own | Always |
-| `get_alerts` | Open News watch alerts, most severe first, with the combined exposure (each SKU counted once) | Always |
+| `get_alerts` | Open News watch alerts, most severe first, with the combined exposure (each SKU counted once). In a company workspace, an alert about a trade measure carries the company's severity as News watch shows it (`companySeverity`, as the backend gives it: level, reason and the harshness row behind it, rated by the model or Gemini), read live from `GET /news-matches`; the others carry the scan's level | Always |
 | `calculate` | Exact arithmetic, so every figure can be traced | Always |
 | `get_scan_status` | When the last scan ran, what it read and raised, the schedule and each source's health | Always |
 | `get_company_profile` | Your company profile and sites | Company workspace |

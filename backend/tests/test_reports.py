@@ -11,7 +11,7 @@ from app.api import reports as report_api
 from app.core import clock
 from app.core.config import get_settings
 from app.core.email import SandboxEmailSender
-from app.database.models import AuditEvent, Role
+from app.database.models import AuditEvent, HarshnessScore, Role
 from app.database.session import open_session
 from app.schemas.reports import ReportContent
 from app.seed_reference_data import seed_reference_data
@@ -460,3 +460,28 @@ def test_a_trailing_url_renders_as_a_link():
     )
     assert report_service.cell_link("See https://x.example") == ("See https://x.example", None)
     assert report_service.cell_link("\nhttps://x.example") == ("\nhttps://x.example", None)
+
+
+def test_company_report_takes_an_alerts_severity_from_its_measures_harshness(
+    client, lan, monkeypatch
+):
+    monkeypatch.setattr(news_service, "list_stock_items", lambda db, ctx: [])
+    with open_session() as db:
+        for article_id, level in (("a3", "high"), ("a1", "low")):
+            db.add(
+                HarshnessScore(
+                    article_id=article_id, market="US", exporter="VN", hs6="940340", level=level,
+                    score=0.5, reasons=[], scored_by="gemini", model_version="gemini-3.5-flash",
+                )
+            )  # fmt: skip
+        db.commit()
+    news = section(create(client, lan, kind="company", days=90)["content"], "news")
+    by_headline = {r["cells"][1]: r for r in news["rows"]}
+    # "Low news": high harshness, one down as it reaches none of the open orders, so medium.
+    low_news = by_headline["Low news"]
+    assert low_news["cells"][2] == "Medium" and low_news["tone"] == "warn"
+    assert low_news["cells"][3].startswith("High harshness for Vietnam's HS 940340 into the US")
+    assert "it reaches none of your open orders." in low_news["cells"][3]
+    # The EUDR alert's measure is low for the company: it leaves the high and medium list.
+    assert "EU publishes EUDR guidance for plywood" not in by_headline
+    assert "Freight rates ease" in by_headline  # no measure: the scan's level
