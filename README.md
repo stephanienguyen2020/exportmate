@@ -97,8 +97,8 @@ trade map, News watch and the assistant with the knowledge graph. Please don't c
 ### 💬 The assistant
 
 - Opens from every screen: ask about your orders, rules, news, stock, or how to use the app.
-  [Questions to try](docs/ASSISTANT_QUESTIONS.md), by use case, and
-  [real answers](docs/ASSISTANT_ANSWERS.md) recorded on live data.
+  [Questions to try](docs/ASSISTANT_QUESTIONS.md), by use case, each with a real answer recorded on
+  live data.
 - **Connections (GraphRAG):** "what if Vietnam restricts acacia log exports?" The assistant walks the
   knowledge graph and names each order with the path that reaches it.
 - **Checked answers:** every fact carries a **numbered citation**. An auditor checks citations and
